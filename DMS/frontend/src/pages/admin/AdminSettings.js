@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { systemAPI, usersAPI } from '../../services/api';
 
+const API_BASE = process.env.REACT_APP_API_URL || '/api';
+
 const AdminSettings = () => {
   const [activeTab, setActiveTab] = useState('general');
   const [loading, setLoading] = useState(false);
@@ -121,7 +123,7 @@ const AdminSettings = () => {
   const handleExportData = async (type) => {
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`http://localhost:5001/api/reports/export?type=${type}`, {
+      const response = await fetch(`${API_BASE}/reports/export?type=${type}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
 
@@ -144,7 +146,7 @@ const AdminSettings = () => {
   const handleBackupSQL = async () => {
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch('http://localhost:5001/api/system/backup/sql', {
+      const response = await fetch(`${API_BASE}/system/backup/sql`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
 

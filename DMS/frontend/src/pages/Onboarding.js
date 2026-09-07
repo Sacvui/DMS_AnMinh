@@ -83,7 +83,7 @@ const Onboarding = () => {
       let errorMessage = result.message || 'Đăng nhập thất bại';
 
       if (result.backendDown) {
-        errorMessage += '\n\n💡 Giải pháp:\n- Khởi động backend: node server.js\n- Hoặc double-click: start-backend.bat\n- Hoặc dùng script: .\\scripts\\start-all.bat';
+        errorMessage += '\n\n💡 Hệ thống đang bảo trì hoặc mạng không ổn định. Vui lòng thử lại sau hoặc liên hệ quản trị viên.';
       }
 
       setError(errorMessage);
