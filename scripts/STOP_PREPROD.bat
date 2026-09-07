@@ -1,12 +1,18 @@
 @echo off
+chcp 65001 >nul
 echo ========================================================
-echo   STOPPING AM MEDTECH PREPRODUCTION ENVIRONMENT
+echo   🛑 DỪNG MÔI TRƯỜNG PREPRODUCTION
 echo ========================================================
 echo.
 
-docker-compose -f docker-compose.preprod.yml down
+docker-compose -f "%~dp0..\docker-compose.preprod.yml" down
 
 echo.
-echo   All Preproduction containers have been stopped.
+echo ========================================================
+echo   ✅ PREPRODUCTION ĐÃ DỪNG
+echo ========================================================
+echo.
+echo Production vẫn đang chạy bình thường.
+echo Để khởi động lại Preprod: scripts\START_PREPROD.bat
 echo.
 pause

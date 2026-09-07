@@ -1,27 +1,50 @@
 @echo off
+chcp 65001 >nul
 echo ========================================================
-echo   STARTING AM MEDTECH PREPRODUCTION ENVIRONMENT
+echo   🧪 KHỞI ĐỘNG MÔI TRƯỜNG PREPRODUCTION
 echo ========================================================
 echo.
 
-echo 1. Stopping any existing Preprod containers...
-docker-compose -f docker-compose.preprod.yml down
+echo 📋 Kiểm tra Docker...
+docker --version >nul 2>&1
+if errorlevel 1 (
+    echo ❌ Docker chưa chạy! Vui lòng khởi động Docker Desktop.
+    pause
+    exit /b 1
+)
+
+REM Check file tồn tại
+if not exist "%~dp0..\docker-compose.preprod.yml" (
+    echo ❌ Không tìm thấy docker-compose.preprod.yml!
+    pause
+    exit /b 1
+)
 
 echo.
-echo 2. Building and Starting Preprod containers...
-docker-compose -f docker-compose.preprod.yml up -d --build
+echo 1. Dừng Preprod cũ (nếu có)...
+docker-compose -f "%~dp0..\docker-compose.preprod.yml" down
+
+echo.
+echo 2. Build và khởi động Preprod...
+docker-compose -f "%~dp0..\docker-compose.preprod.yml" up -d --build
+
+echo.
+echo ⏳ Đang đợi services khởi động...
+timeout /t 15 /nobreak >nul
+
+echo.
+docker-compose -f "%~dp0..\docker-compose.preprod.yml" ps
 
 echo.
 echo ========================================================
-echo   PREPRODUCTION ENVIRONMENT STARTED
+echo   ✅ PREPRODUCTION ĐÃ KHỞI ĐỘNG
 echo ========================================================
 echo.
-echo   - Landing Page: http://localhost:3500
 echo   - DMS Frontend: http://localhost:3599
-echo   - Web App:      http://localhost:3501
-echo   - Backend API:  http://localhost:5555
+echo   - Backend API:  http://localhost:5555/api
 echo   - Database:     localhost:5455
 echo.
-echo   Note: This environment runs independently of the main system.
+echo ⚠️  Preprod chạy độc lập, không ảnh hưởng Production.
+echo    Để dừng: scripts\STOP_PREPROD.bat
 echo.
 pause

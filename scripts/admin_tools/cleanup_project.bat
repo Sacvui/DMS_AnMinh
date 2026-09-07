@@ -1,119 +1,77 @@
 @echo off
-REM DMS Project Cleanup - Remove temporary test files
-
-echo ============================================
-echo    DMS PROJECT CLEANUP
-echo ============================================
+chcp 65001 >nul
+echo ============================================================
+echo    DMS PROJECT CLEANUP - Xóa file tạm & debug
+echo ============================================================
 echo.
 
 set COUNT=0
 
-echo Deleting temporary test files...
-echo.
+REM ── Backend: file test/debug tạm thời ──────────────────────
+set BASE=d:\AM_DMS\DMS\backend
 
-REM Backend test files
-if exist "d:\AM_DMS\DMS\backend\assign_tdv020.js" (
-    del "d:\AM_DMS\DMS\backend\assign_tdv020.js"
-    echo [DELETED] assign_tdv020.js
-    set /a COUNT+=1
+for %%F in (
+    assign_tdv020.js
+    check_admin_role.js
+    check_customers.js
+    check_tdv020.js
+    check_visits.js
+    fix_admin.js
+    fix_unassigned.js
+    test_warehouse.js
+    test_warehouse_api.js
+    pharmacy_fix.js
+    restore_admin.js
+    verify_critical_issues.js
+    test-db-connection.js
+    test-promotions.js
+    test-route-tables.js
+    test-routes-db.js
+    create-drivers.js
+    create_delivery_user.js
+    seed_november_data.js
+    rebuild_schema.cjs
+    update_schema.cjs
+    check_route_data.cjs
+) do (
+    if exist "%BASE%\%%F" (
+        del "%BASE%\%%F"
+        echo [DELETED] DMS\backend\%%F
+        set /a COUNT+=1
+    )
 )
 
-if exist "d:\AM_DMS\DMS\backend\check_admin_role.js" (
-    del "d:\AM_DMS\DMS\backend\check_admin_role.js"
-    echo [DELETED] check_admin_role.js
-    set /a COUNT+=1
-)
+REM ── Root: file .txt và debug tạm ───────────────────────────
+set ROOT=d:\AM_DMS
 
-if exist "d:\AM_DMS\DMS\backend\check_customers.js" (
-    del "d:\AM_DMS\DMS\backend\check_customers.js"
-    echo [DELETED] check_customers.js
-    set /a COUNT+=1
-)
-
-if exist "d:\AM_DMS\DMS\backend\check_tdv020.js" (
-    del "d:\AM_DMS\DMS\backend\check_tdv020.js"
-    echo [DELETED] check_tdv020.js
-    set /a COUNT+=1
-)
-
-if exist "d:\AM_DMS\DMS\backend\check_visits.js" (
-    del "d:\AM_DMS\DMS\backend\check_visits.js"
-    echo [DELETED] check_visits.js
-    set /a COUNT+=1
-)
-
-if exist "d:\AM_DMS\DMS\backend\fix_admin.js" (
-    del "d:\AM_DMS\DMS\backend\fix_admin.js"
-    echo [DELETED] fix_admin.js
-    set /a COUNT+=1
-)
-
-if exist "d:\AM_DMS\DMS\backend\fix_unassigned.js" (
-    del "d:\AM_DMS\DMS\backend\fix_unassigned.js"
-    echo [DELETED] fix_unassigned.js
-    set /a COUNT+=1
-)
-
-if exist "d:\AM_DMS\DMS\backend\test_warehouse.js" (
-    del "d:\AM_DMS\DMS\backend\test_warehouse.js"
-    echo [DELETED] test_warehouse.js
-    set /a COUNT+=1
-)
-
-if exist "d:\AM_DMS\DMS\backend\test_warehouse_api.js" (
-    del "d:\AM_DMS\DMS\backend\test_warehouse_api.js"
-    echo [DELETED] test_warehouse_api.js
-    set /a COUNT+=1
-)
-
-REM Temp txt files
-if exist "d:\AM_DMS\force_logout.js" (
-    del "d:\AM_DMS\force_logout.js"
-    echo [DELETED] force_logout.js
-    set /a COUNT+=1
-)
-
-if exist "d:\AM_DMS\warehouse_test.txt" (
-    del "d:\AM_DMS\warehouse_test.txt"
-    echo [DELETED] warehouse_test.txt
-    set /a COUNT+=1
-)
-
-if exist "d:\AM_DMS\visit_plans_report.txt" (
-    del "d:\AM_DMS\visit_plans_report.txt"
-    echo [DELETED] visit_plans_report.txt
-    set /a COUNT+=1
-)
-
-if exist "d:\AM_DMS\tdv020_check.txt" (
-    del "d:\AM_DMS\tdv020_check.txt"
-    echo [DELETED] tdv020_check.txt
-    set /a COUNT+=1
-)
-
-if exist "d:\AM_DMS\assign_result.txt" (
-    del "d:\AM_DMS\assign_result.txt"
-    echo [DELETED] assign_result.txt
-    set /a COUNT+=1
-)
-
-if exist "d:\AM_DMS\critical_issues_report.txt" (
-    del "d:\AM_DMS\critical_issues_report.txt"
-    echo [DELETED] critical_issues_report.txt
-    set /a COUNT+=1
+for %%F in (
+    force_logout.js
+    warehouse_test.txt
+    visit_plans_report.txt
+    tdv020_check.txt
+    assign_result.txt
+    critical_issues_report.txt
+    DATABASE_CONNECTION_REPORT.md
+    DATA_CHECK_REPORT.md
+    DETAIL_VIEW_FIX_REPORT.md
+) do (
+    if exist "%ROOT%\%%F" (
+        del "%ROOT%\%%F"
+        echo [DELETED] %%F
+        set /a COUNT+=1
+    )
 )
 
 echo.
-echo ============================================
-echo CLEANUP COMPLETE!
-echo Files deleted: %COUNT%
-echo ============================================
+echo ============================================================
+echo CLEANUP HOÀN TẤT! Đã xóa %COUNT% files.
+echo ============================================================
 echo.
-echo KEPT (Production Files):
-echo   - server.js
-echo   - verify_critical_issues.js
-echo   - backup_database.bat
-echo   - SYSTEM_AUDIT_REPORT.md
+echo FILES GIỮ LẠI (Production):
+echo   ✓ DMS\backend\server.js
+echo   ✓ DMS\backend\create_admin.js
+echo   ✓ DMS\backend\prisma\schema.prisma
+echo   ✓ docker-compose.yml
+echo   ✓ DMS_DOCUMENTATION.md
 echo.
-echo Project is now clean!
 pause

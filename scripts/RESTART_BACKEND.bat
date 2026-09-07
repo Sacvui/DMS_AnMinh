@@ -1,26 +1,27 @@
 @echo off
 chcp 65001 >nul
 echo ========================================================
-echo   🔄 RESTART BACKEND ĐỂ CẬP NHẬT DATA
+echo   🔄 RESTART BACKEND
 echo ========================================================
 echo.
 
 echo Đang restart backend container...
-docker-compose restart backend
+docker-compose -f "%~dp0..\docker-compose.yml" restart backend
 
 echo.
 echo Đang đợi backend khởi động...
-timeout /t 5 /nobreak >nul
+timeout /t 10 /nobreak >nul
+
+echo.
+echo Trạng thái sau restart:
+docker inspect dms_backend --format "  dms_backend: {{.State.Health.Status}}" 2>nul
 
 echo.
 echo ========================================================
 echo   ✅ HOÀN THÀNH!
 echo ========================================================
 echo.
-echo 💡 Bây giờ:
-echo   1. Mở browser
-echo   2. Vào Product Catalog
-echo   3. Hard refresh (Ctrl + F5)
-echo   4. Danh mục sẽ xuất hiện!
+echo 💡 Backend đã được restart. Nếu có thay đổi code,
+echo    cần rebuild: scripts\PUBLISH_PRODUCTION.bat
 echo.
 pause

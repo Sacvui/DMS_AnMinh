@@ -21,11 +21,11 @@ echo   🚀 KHỞI ĐỘNG SERVICES
 echo ========================================================
 echo.
 
-docker-compose up -d
+docker-compose -f "%~dp0..\docker-compose.yml" up -d
 
 echo.
 echo ⏳ Đang đợi services khởi động...
-timeout /t 10 /nobreak >nul
+timeout /t 15 /nobreak >nul
 
 echo.
 echo ========================================================
@@ -33,7 +33,7 @@ echo   📊 TRẠNG THÁI CONTAINERS
 echo ========================================================
 echo.
 
-docker-compose ps
+docker-compose -f "%~dp0..\docker-compose.yml" ps
 
 echo.
 echo ========================================================
@@ -42,21 +42,24 @@ echo ========================================================
 echo.
 echo 🌐 Truy cập hệ thống tại:
 echo.
-echo   📱 Landing Page:    http://localhost:3000
 echo   💼 DMS Frontend:    http://localhost:3099
-echo   🔧 Backend API:     http://localhost:5001
+echo   🔧 Backend API:     http://localhost:5001/api
 echo   📊 Web App:         http://localhost:3001
+echo   🏠 Landing Page:    http://localhost:3000
 echo   🗄️  Database:        localhost:5433
 echo.
-echo 👤 Đăng nhập:
-echo   Username: admin
-echo   Password: 123456
+echo 👤 Đăng nhập bằng employeeCode:
+echo   Admin:  ADMIN
+echo   TDV:    TDV001 → TDV030
+echo.
+echo   ⚠️  Nếu quên password, chạy:
+echo   docker exec dms_backend node create_admin.js
 echo.
 echo 📝 Lệnh hữu ích:
-echo   Xem logs:    docker-compose logs -f
-echo   Restart:     docker-compose restart
-echo   Stop:        docker-compose down
-echo   Rebuild:     docker-compose up -d --build
+echo   Xem logs:        docker-compose logs -f [backend/frontend]
+echo   Restart 1 srv:   docker-compose restart backend
+echo   Stop:            scripts\STOP_LOCAL.bat
+echo   Rebuild:         scripts\PUBLISH_PRODUCTION.bat
 echo.
 echo ========================================================
 pause

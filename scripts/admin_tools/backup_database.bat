@@ -1,36 +1,56 @@
 @echo off
-REM Database Backup Script for DMS System (Windows)
-REM Run this daily via Task Scheduler
+chcp 65001 >nul
+REM ============================================================
+REM Database Backup Script - DMS System (Windows)
+REM Chạy thủ công hoặc tự động qua Task Scheduler hàng ngày
+REM ============================================================
 
-SET BACKUP_DIR=d:\AM_DMS\backups
-SET TIMESTAMP=%date:~10,4%%date:~4,2%%date:~7,2%_%time:~0,2%%time:~3,2%%time:~6,2%
-SET TIMESTAMP=%TIMESTAMP: =0%
+SET BACKUP_DIR=D:\AM_DMS\backups
+SET YEAR=%date:~10,4%
+SET MONTH=%date:~4,2%
+SET DAY=%date:~7,2%
+SET HOUR=%time:~0,2%
+SET MIN=%time:~3,2%
+SET SEC=%time:~6,2%
+SET HOUR=%HOUR: =0%
+SET TIMESTAMP=%YEAR%%MONTH%%DAY%_%HOUR%%MIN%%SEC%
 SET BACKUP_FILE=%BACKUP_DIR%\dms_backup_%TIMESTAMP%.sql
 
-REM Create backup directory
+REM Tạo thư mục backup nếu chưa có
 if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"
 
 echo === DMS Database Backup ===
-echo Started at: %date% %time%
-echo Backup file: %BACKUP_FILE%
+echo Started: %date% %time%
+echo Output:  %BACKUP_FILE%
+echo.
 
-REM Perform backup
-docker exec dms_postgres pg_dump -U postgres anminh_db > "%BACKUP_FILE%"
-
-if %ERRORLEVEL% EQU 0 (
-    echo ✅ Backup successful!
-    
-    REM Show file size
-    for %%A in ("%BACKUP_FILE%") do echo 📦 Backup size: %%~zA bytes
-    
-    REM Delete old backups (older than 7 days)
-    echo 🗑️ Cleaning old backups...
-    forfiles /P "%BACKUP_DIR%" /M dms_backup_*.sql /D -7 /C "cmd /c del @path" 2>nul
-    
-    echo ✅ Backup completed successfully!
-) else (
-    echo ❌ Backup failed!
+REM Kiểm tra container đang chạy
+docker inspect dms_postgres --format "{{.State.Status}}" >nul 2>&1
+if errorlevel 1 (
+    echo ❌ Container dms_postgres không chạy!
     exit /b 1
 )
 
-echo Finished at: %date% %time%
+REM Thực hiện backup
+docker exec dms_postgres pg_dump -U postgres anminh_db > "%BACKUP_FILE%"
+
+if %ERRORLEVEL% EQU 0 (
+    for %%A in ("%BACKUP_FILE%") do (
+        echo ✅ Backup thành công!
+        echo    File: %BACKUP_FILE%
+        echo    Size: %%~zA bytes
+    )
+
+    REM Xóa backup cũ hơn 7 ngày
+    echo.
+    echo 🗑️  Xóa backup cũ (quá 7 ngày)...
+    forfiles /P "%BACKUP_DIR%" /M dms_backup_*.sql /D -7 /C "cmd /c del @path && echo [DELETED] @file" 2>nul
+    echo ✅ Cleanup xong.
+) else (
+    echo ❌ Backup THẤT BẠI!
+    exit /b 1
+)
+
+echo.
+echo Finished: %date% %time%
+echo ================================
