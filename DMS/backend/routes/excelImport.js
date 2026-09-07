@@ -455,45 +455,59 @@ router.post('/import/routes', upload.single('file'), async (req, res) => {
                     continue;
                 }
 
-                // Check duplicate
-                const existing = await prisma.route.findUnique({
-                    where: { routeCode: row['Mã Route*'] }
-                });
+                // Lookup prerequisites
+                const rep = row['Mã TDV'] ? await prisma.user.findFirst({ where: { employeeCode: row['Mã TDV'] } }) : null;
+                const customer = row['Mã KH'] ? await prisma.pharmacy.findUnique({ where: { code: row['Mã KH'] } }) : null;
+                const territory = row['Mã Territory'] ? await prisma.territory.findFirst({ where: { code: row['Mã Territory'] } }) : null;
+
+                if (!rep) errors.push(`Mã TDV không tồn tại: ${row['Mã TDV']}`);
+                if (!customer) errors.push(`Mã KH không tồn tại: ${row['Mã KH']}`);
+
+                if (errors.length > 0) {
+                    results.errors.push({ row: rowNum, code: row['Mã Route*'], errors });
+                    results.failed++;
+                    continue;
+                }
+
+                // Parse Day of Week
+                let dayOfWeek = null;
+                const rawDay = row['Thứ'] ? row['Thứ'].toString().toUpperCase() : null;
+                if (rawDay) {
+                    const dayMap = {
+                        'T2': 2, 'MONDAY': 2, 'THỨ 2': 2,
+                        'T3': 3, 'TUESDAY': 3, 'THỨ 3': 3,
+                        'T4': 4, 'WEDNESDAY': 4, 'THỨ 4': 4,
+                        'T5': 5, 'THURSDAY': 5, 'THỨ 5': 5,
+                        'T6': 6, 'FRIDAY': 6, 'THỨ 6': 6,
+                        'T7': 7, 'SATURDAY': 7, 'THỨ 7': 7,
+                        'CN': 8, 'SUNDAY': 8, 'CHỦ NHẬT': 8
+                    };
+                    dayOfWeek = dayMap[rawDay] || parseInt(rawDay);
+                }
 
                 // Prepare data
                 const routeData = {
                     routeCode: row['Mã Route*'],
                     routeName: row['Tên Route*'],
-                    dayOfWeek: row['Thứ'] || null,
+                    dayOfWeek: dayOfWeek,
                     sequence: row['Thứ tự'] ? parseInt(row['Thứ tự']) : null,
                     plannedTime: row['Giờ dự kiến'] || null,
                     duration: row['Thời gian'] ? parseInt(row['Thời gian']) : null,
-                    notes: row['Ghi chú'] || null
+                    notes: row['Ghi chú'] || null,
+                    userId: rep.id,
+                    pharmacyId: customer.id,
+                    territoryId: territory ? territory.id : null,
+                    isActive: true
                 };
 
-                // Lookup territory
-                if (row['Mã Territory']) {
-                    const territory = await prisma.territory.findFirst({
-                        where: { code: row['Mã Territory'] }
-                    });
-                    if (territory) routeData.territoryId = territory.id;
-                }
-
-                // Lookup rep
-                if (row['Mã TDV']) {
-                    const rep = await prisma.user.findFirst({
-                        where: { employeeCode: row['Mã TDV'] }
-                    });
-                    if (rep) routeData.repId = rep.id;
-                }
-
-                // Lookup customer
-                if (row['Mã KH']) {
-                    const customer = await prisma.pharmacy.findUnique({
-                        where: { code: row['Mã KH'] }
-                    });
-                    if (customer) routeData.customerId = customer.id;
-                }
+                // Check duplicate by Unique Constraint (User + Pharmacy + Day)
+                const existing = await prisma.route.findFirst({
+                    where: {
+                        userId: rep.id,
+                        pharmacyId: customer.id,
+                        dayOfWeek: routeData.dayOfWeek
+                    }
+                });
 
                 // Upsert
                 if (existing) {

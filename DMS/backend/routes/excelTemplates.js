@@ -188,11 +188,11 @@ router.get('/template/routes', async (req, res) => {
             { header: 'Tên Route*', key: 'routeName', width: 25 },
             { header: 'Mã Territory', key: 'territoryCode', width: 15 },
             { header: 'Mã TDV', key: 'repCode', width: 12 },
-            { header: 'Thứ trong tuần', key: 'dayOfWeek', width: 15 },
-            { header: 'STT', key: 'sequence', width: 8 },
-            { header: 'Mã KH*', key: 'customerCode', width: 15 },
-            { header: 'Giờ ghé', key: 'plannedTime', width: 10 },
-            { header: 'Thời gian (phút)', key: 'duration', width: 15 },
+            { header: 'Thứ', key: 'dayOfWeek', width: 15 },
+            { header: 'Thứ tự', key: 'sequence', width: 8 },
+            { header: 'Mã KH', key: 'customerCode', width: 15 },
+            { header: 'Giờ dự kiến', key: 'plannedTime', width: 10 },
+            { header: 'Thời gian', key: 'duration', width: 15 },
             { header: 'Ghi chú', key: 'notes', width: 30 },
         ];
 
@@ -624,6 +624,70 @@ router.get('/export/products', async (req, res) => {
         await workbook.xlsx.write(res);
         res.end();
     } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Export Routes Data
+router.get('/export/routes', async (req, res) => {
+    try {
+        const { userId, dayOfWeek } = req.query;
+        const where = { isActive: true };
+        if (userId) where.userId = userId;
+        if (dayOfWeek) where.dayOfWeek = dayOfWeek;
+
+        const routes = await prisma.route.findMany({
+            where,
+            include: {
+                user: true,
+                pharmacy: { include: { territory: true } }
+            },
+            orderBy: [
+                { userId: 'asc' },
+                { dayOfWeek: 'asc' },
+                { visitOrder: 'asc' }
+            ]
+        });
+
+        const workbook = new ExcelJS.Workbook();
+        const sheet = workbook.addWorksheet('Danh sách Tuyến');
+
+        sheet.columns = [
+            { header: 'Mã NV', key: 'repCode', width: 12 },
+            { header: 'Tên NV', key: 'repName', width: 25 },
+            { header: 'Thứ', key: 'dayOfWeek', width: 10 },
+            { header: 'Thứ tự', key: 'visitOrder', width: 8 },
+            { header: 'Mã KH', key: 'customerCode', width: 15 },
+            { header: 'Tên KH', key: 'customerName', width: 30 },
+            { header: 'Địa chỉ', key: 'address', width: 40 },
+            { header: 'Territory', key: 'territory', width: 15 },
+            { header: 'Tần suất', key: 'frequency', width: 10 },
+        ];
+
+        sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFF' } };
+        sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'DC2626' } };
+
+        routes.forEach(r => {
+            sheet.addRow({
+                repCode: r.user?.employeeCode,
+                repName: r.user?.name,
+                dayOfWeek: r.dayOfWeek,
+                visitOrder: r.visitOrder,
+                customerCode: r.pharmacy?.code,
+                customerName: r.pharmacy?.name,
+                address: r.pharmacy?.address,
+                territory: r.pharmacy?.territory?.name,
+                frequency: r.frequency
+            });
+        });
+
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename=DS_Tuyen_${new Date().toISOString().slice(0, 10)}.xlsx`);
+
+        await workbook.xlsx.write(res);
+        res.end();
+    } catch (error) {
+        console.error('Export routes error:', error);
         res.status(500).json({ error: error.message });
     }
 });

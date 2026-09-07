@@ -204,6 +204,26 @@ router.post('/daily/generate', async (req, res) => {
 });
 
 // Start route
+// Get single daily route
+router.get('/daily/:id', async (req, res) => {
+    try {
+        const route = await prisma.dailyRoute.findUnique({
+            where: { id: req.params.id },
+            include: {
+                template: true,
+                visits: {
+                    include: { pharmacy: true },
+                    orderBy: { createdAt: 'asc' }
+                }
+            }
+        });
+        if (!route) return res.status(404).json({ error: 'Route not found' });
+        res.json(route);
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
 router.post('/daily/:id/start', async (req, res) => {
     try {
         const { lat, lng } = req.body;
@@ -259,6 +279,23 @@ router.post('/daily/:id/complete', async (req, res) => {
 // ================================
 // VISITS
 // ================================
+
+// Get single visit detail
+router.get('/visits/:id', async (req, res) => {
+    try {
+        const visit = await prisma.visit.findUnique({
+            where: { id: req.params.id },
+            include: {
+                pharmacy: true,
+                dailyRoute: true
+            }
+        });
+        if (!visit) return res.status(404).json({ error: 'Visit not found' });
+        res.json(visit);
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
 
 // Check-in to visit
 router.post('/visits/:id/checkin', async (req, res) => {
