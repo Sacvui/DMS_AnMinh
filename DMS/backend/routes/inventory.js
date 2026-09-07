@@ -1,5 +1,6 @@
 import express from 'express';
 import { prisma } from '../lib/prisma.js';
+import cache from '../lib/cache.js';
 import auth from '../middleware/auth.js';
 import adminAuth from '../middleware/adminAuth.js';
 import { validate, inventoryValidators } from '../middleware/validators.js';
@@ -86,11 +87,12 @@ router.delete('/warehouses/:id', adminAuth, async (req, res) => {
 // Get inventory items (stock overview)
 router.get('/stock', auth, async (req, res) => {
     try {
-        const { warehouseId, search } = req.query;
+        const { warehouseId, search, page = 1, limit = 50 } = req.query;
+        const pageNum = Math.max(1, parseInt(page));
+        const limitNum = Math.min(200, Math.max(1, parseInt(limit)));
         const where = {};
 
         if (warehouseId && warehouseId !== 'all') where.warehouseId = warehouseId;
-
         if (search) {
             where.product = {
                 OR: [
@@ -100,28 +102,36 @@ router.get('/stock', auth, async (req, res) => {
             };
         }
 
-        const stock = await prisma.inventoryItem.findMany({
-            where,
-            include: {
-                product: {
-                    select: {
-                        id: true,
-                        code: true,
-                        name: true,
-                        unit: true,
-                        minStock: true,
-                        maxStock: true,
-                        manufacturer: true,
-                        group: { select: { name: true } }
-                    }
+        // Cache key
+        const cacheKey = `inventory:stock:${warehouseId||'all'}:${search||''}:${pageNum}:${limitNum}`;
+        const cached = await cache.get(cacheKey);
+        if (cached) return res.json(cached);
+
+        const [stock, total] = await Promise.all([
+            prisma.inventoryItem.findMany({
+                where,
+                select: {
+                    id: true, currentQty: true, avgCostPrice: true,
+                    isLowStock: true, isOverStock: true, lastCountDate: true,
+                    product: {
+                        select: {
+                            id: true, code: true, name: true, unit: true,
+                            minStock: true, maxStock: true, manufacturer: true,
+                            group: { select: { name: true } }
+                        }
+                    },
+                    warehouse: { select: { id: true, name: true } }
                 },
-                warehouse: {
-                    select: { id: true, name: true }
-                }
-            },
-            orderBy: { product: { name: 'asc' } }
-        });
-        res.json(stock);
+                orderBy: { product: { name: 'asc' } },
+                skip: (pageNum - 1) * limitNum,
+                take: limitNum,
+            }),
+            prisma.inventoryItem.count({ where }),
+        ]);
+
+        const result = { data: stock, total, page: pageNum, limit: limitNum, totalPages: Math.ceil(total / limitNum) };
+        await cache.set(cacheKey, result, 30); // cache 30 giây
+        res.json(result);
     } catch (error) {
         res.status(500).json({ error: error.message });
     }

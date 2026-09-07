@@ -86,27 +86,37 @@ router.get('/', auth, async (req, res) => {
       ];
     }
 
-    const products = await prisma.product.findMany({
-      where,
-      include: {
-        group: {
-          select: { id: true, name: true },
-        },
-        category: {
-          select: { id: true, name: true },
-        },
-        bundleItems: {
-          include: {
-            child: {
-              select: { id: true, name: true, code: true, unit: true }
-            }
-          }
-        }
-      },
-      orderBy: { name: 'asc' },
-    });
+    const { page = 1, limit = 50 } = req.query;
+    const pageNum = Math.max(1, parseInt(page));
+    const limitNum = Math.min(200, Math.max(1, parseInt(limit)));
 
-    res.json(products);
+    // Cache key
+    const cacheKey = `products:list:${groupId||''}:${search||''}:${pageNum}:${limitNum}`;
+    const cached = await cache.get(cacheKey);
+    if (cached) return res.json(cached);
+
+    const [products, total] = await Promise.all([
+      prisma.product.findMany({
+        where,
+        select: {
+          id: true, code: true, name: true, unit: true,
+          price: true, costPrice: true,
+          groupId: true, categoryId: true,
+          isActive: true, minStock: true, maxStock: true,
+          manufacturer: true, isPrescription: true, vat: true,
+          group: { select: { id: true, name: true } },
+          category: { select: { id: true, name: true } },
+        },
+        orderBy: { name: 'asc' },
+        skip: (pageNum - 1) * limitNum,
+        take: limitNum,
+      }),
+      prisma.product.count({ where }),
+    ]);
+
+    const result = { data: products, total, page: pageNum, limit: limitNum, totalPages: Math.ceil(total / limitNum) };
+    await cache.set(cacheKey, result, 120); // cache 2 phút
+    res.json(result);
   } catch (error) {
     logger.error('Error fetching products:', error);
     res.status(500).json({ error: 'Lỗi server' });

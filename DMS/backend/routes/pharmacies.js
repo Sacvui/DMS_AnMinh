@@ -2,145 +2,234 @@ import express from 'express';
 import { prisma } from '../lib/prisma.js';
 import auth from '../middleware/auth.js';
 import adminAuth from '../middleware/adminAuth.js';
+import cache from '../lib/cache.js';
 
 const router = express.Router();
 
-// Lấy tổng quan số lượng nhà thuốc
+// ─── HELPERS ────────────────────────────────────────────────────────────────
+
+// Lấy danh sách pharmacyId được phép xem (dùng cache)
+async function getAllowedPharmacyIds(userId) {
+  const cacheKey = `pharmacy:allowed:${userId}`;
+  const cached = await cache.get(cacheKey);
+  if (cached) return cached;
+
+  const assignments = await prisma.customerAssignment.findMany({
+    where: { userId, isActive: true },
+    select: { pharmacyId: true },
+  });
+  const ids = assignments.map(a => a.pharmacyId);
+  await cache.set(cacheKey, ids, 120); // cache 2 phút
+  return ids;
+}
+
+// ─── SUMMARY ────────────────────────────────────────────────────────────────
+
 router.get('/summary', auth, async (req, res) => {
   try {
     const userId = req.user.id;
-    let where = {};
+    const cacheKey = `pharmacy:summary:${userId}:${req.user.role}`;
+    const cached = await cache.get(cacheKey);
+    if (cached) return res.json(cached);
 
+    let where = {};
     if (req.user.role === 'TDV') {
-      const assignedPharmacies = await prisma.customerAssignment.findMany({
-        where: { userId },
-        select: { pharmacyId: true },
-      });
-      const pharmacyIds = assignedPharmacies.map(ap => ap.pharmacyId);
-      where.id = { in: pharmacyIds };
+      const ids = await getAllowedPharmacyIds(userId);
+      where.id = { in: ids };
     }
 
     const count = await prisma.pharmacy.count({ where });
-
-    res.json({ count });
+    const result = { count };
+    await cache.set(cacheKey, result, 60); // cache 1 phút
+    res.json(result);
   } catch (error) {
     console.error('Error fetching pharmacy summary:', error);
     res.status(500).json({ error: 'Lỗi server' });
   }
 });
 
-// Lấy danh sách nhà thuốc
+// ─── LIST ────────────────────────────────────────────────────────────────────
+
 router.get('/', auth, async (req, res) => {
   try {
-    const { search, territoryId } = req.query;
+    const { search, territoryId, page = 1, limit = 50 } = req.query;
+    const pageNum = Math.max(1, parseInt(page));
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit)));
+    const skip = (pageNum - 1) * limitNum;
     const userId = req.user.id;
+
+    // Cache key bao gồm tất cả params
+    const cacheKey = `pharmacy:list:${userId}:${req.user.role}:${search||''}:${territoryId||''}:${pageNum}:${limitNum}`;
+    const cached = await cache.get(cacheKey);
+    if (cached) return res.json(cached);
 
     let where = {};
 
-    // Nếu là PHARMACY_REP (TDV), chỉ lấy nhà thuốc được gán
+    // TDV: chỉ thấy KH được phân công
     if (req.user.role === 'TDV') {
-      const assignedPharmacies = await prisma.customerAssignment.findMany({
-        where: { userId },
-        select: { pharmacyId: true },
-      });
-      const pharmacyIds = assignedPharmacies.map(ap => ap.pharmacyId);
-      where.id = { in: pharmacyIds };
+      const ids = await getAllowedPharmacyIds(userId);
+      where.id = { in: ids };
     }
 
-    // Filter by territory
-    if (territoryId) {
-      where.territoryId = territoryId;
-    }
+    if (territoryId) where.territoryId = territoryId;
 
-    // Search by name or address
     if (search) {
       where.OR = [
         { name: { contains: search, mode: 'insensitive' } },
-        { address: { contains: search, mode: 'insensitive' } },
         { code: { contains: search, mode: 'insensitive' } },
+        { address: { contains: search, mode: 'insensitive' } },
+        { phone: { contains: search } },
       ];
     }
 
-    const pharmacies = await prisma.pharmacy.findMany({
-      where,
-      include: {
-        territory: {
-          include: { region: true }
+    // Chạy song song: lấy data + count
+    const [pharmacies, total] = await Promise.all([
+      prisma.pharmacy.findMany({
+        where,
+        // Chỉ select fields cần thiết cho list view (không lấy hết 50+ fields)
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          phone: true,
+          address: true,
+          province: true,
+          district: true,
+          ward: true,
+          latitude: true,
+          longitude: true,
+          type: true,
+          channel: true,
+          segment: true,
+          status: true,
+          isActive: true,
+          lastVisitDate: true,
+          lastOrderDate: true,
+          territoryId: true,
+          // Minimal relations — chỉ lấy những gì cần hiển thị
+          territory: {
+            select: { id: true, name: true, code: true }
+          },
+          customerAssignments: {
+            where: { isActive: true },
+            select: {
+              user: { select: { id: true, name: true, employeeCode: true } }
+            },
+            take: 1, // Chỉ lấy TDV phụ trách chính
+          },
         },
-        customerSegment: true,
-        customerAssignments: {
-          include: {
-            user: { select: { id: true, name: true, employeeCode: true } }
-          }
-        }
-      },
-      orderBy: { name: 'asc' },
-    });
+        orderBy: { name: 'asc' },
+        skip,
+        take: limitNum,
+      }),
+      prisma.pharmacy.count({ where }),
+    ]);
 
-    res.json(pharmacies);
+    const result = {
+      data: pharmacies,
+      total,
+      page: pageNum,
+      limit: limitNum,
+      totalPages: Math.ceil(total / limitNum),
+    };
+
+    // Cache 30 giây (dữ liệu list thay đổi ít)
+    await cache.set(cacheKey, result, 30);
+    res.json(result);
   } catch (error) {
     console.error('Error fetching pharmacies:', error);
     res.status(500).json({ error: 'Lỗi server' });
   }
 });
 
-// Admin: Lấy tất cả nhà thuốc (không filter)
+// ─── ADMIN ALL ───────────────────────────────────────────────────────────────
+
 router.get('/admin/all', adminAuth, async (req, res) => {
   try {
-    const pharmacies = await prisma.pharmacy.findMany({
-      include: {
-        territory: {
-          include: {
-            region: true
-          }
+    const { page = 1, limit = 100, search, territoryId, status } = req.query;
+    const pageNum = Math.max(1, parseInt(page));
+    const limitNum = Math.min(200, Math.max(1, parseInt(limit)));
+    const skip = (pageNum - 1) * limitNum;
+
+    let where = {};
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { code: { contains: search, mode: 'insensitive' } },
+        { province: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+    if (territoryId) where.territoryId = territoryId;
+    if (status) where.status = status;
+
+    const [pharmacies, total] = await Promise.all([
+      prisma.pharmacy.findMany({
+        where,
+        select: {
+          id: true, name: true, code: true, phone: true,
+          address: true, province: true, district: true,
+          latitude: true, longitude: true,
+          type: true, channel: true, segment: true,
+          status: true, isActive: true,
+          lastVisitDate: true, lastOrderDate: true,
+          territory: { select: { id: true, name: true, code: true } },
+          customerSegment: { select: { id: true, name: true } },
+          customerAssignments: {
+            where: { isActive: true },
+            select: { user: { select: { id: true, name: true, employeeCode: true } } },
+            take: 1,
+          },
         },
-        customerSegment: {
-          select: { id: true, name: true }
-        },
-        customerAssignments: {
-          include: {
-            user: { select: { id: true, name: true, employeeCode: true } }
-          }
-        }
-      },
-      orderBy: { name: 'asc' }
-    });
-    res.json(pharmacies);
+        orderBy: { name: 'asc' },
+        skip,
+        take: limitNum,
+      }),
+      prisma.pharmacy.count({ where }),
+    ]);
+
+    res.json({ data: pharmacies, total, page: pageNum, limit: limitNum, totalPages: Math.ceil(total / limitNum) });
   } catch (error) {
-    console.error('Error fetching pharmacies:', error);
+    console.error('Error fetching all pharmacies:', error);
     res.status(500).json({ error: 'Lỗi server' });
   }
 });
 
-// Lấy chi tiết nhà thuốc
+// ─── DETAIL ──────────────────────────────────────────────────────────────────
+
 router.get('/:id', auth, async (req, res) => {
   try {
+    const cacheKey = `pharmacy:detail:${req.params.id}`;
+    const cached = await cache.get(cacheKey);
+    if (cached) return res.json(cached);
+
     const pharmacy = await prisma.pharmacy.findUnique({
       where: { id: req.params.id },
       include: {
         territory: { include: { region: true } },
         customerSegment: true,
         customerAssignments: {
+          where: { isActive: true },
           include: {
-            user: { select: { id: true, name: true, phone: true, email: true } }
+            user: { select: { id: true, name: true, phone: true, email: true, employeeCode: true } }
           }
         },
+        // Chỉ lấy 5 visit/order gần nhất
         visitPlans: {
-          take: 3,
+          take: 5,
           orderBy: { visitDate: 'desc' },
-          where: { status: 'COMPLETED' }
+          select: { id: true, visitDate: true, status: true, checkInTime: true, checkOutTime: true }
         },
         orders: {
-          take: 3,
-          orderBy: { createdAt: 'desc' }
+          take: 5,
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, orderNumber: true, status: true, totalAmount: true, createdAt: true }
         }
       },
     });
 
-    if (!pharmacy) {
-      return res.status(404).json({ error: 'Không tìm thấy nhà thuốc' });
-    }
+    if (!pharmacy) return res.status(404).json({ error: 'Không tìm thấy nhà thuốc' });
 
+    await cache.set(cacheKey, pharmacy, 60); // cache 1 phút
     res.json(pharmacy);
   } catch (error) {
     console.error('Error fetching pharmacy:', error);
@@ -148,79 +237,44 @@ router.get('/:id', auth, async (req, res) => {
   }
 });
 
-// Tạo nhà thuốc mới
+// ─── CREATE ──────────────────────────────────────────────────────────────────
+
 router.post('/', auth, async (req, res) => {
   try {
     const {
-      name,
-      ownerName,
-      phone,
-      email,
-      address,
-      province,
-      district,
-      ward,
-      latitude,
-      longitude,
-      territoryId,
-      customerSegmentId,
-      type,
-      description,
-      code,
-      classification,
-      channel,
-      rawRegion,
-      organizationType,
-      pharmacistName,
-      staffName,
-      orderPhone,
-      orderFrequency,
-      linkCode,
-      isChain
+      name, ownerName, phone, email, address, province, district, ward,
+      latitude, longitude, territoryId, customerSegmentId,
+      type, description, code, classification, channel, rawRegion,
+      organizationType, pharmacistName, staffName, orderPhone,
+      orderFrequency, linkCode, isChain
     } = req.body;
 
     const pharmacy = await prisma.pharmacy.create({
       data: {
-        name,
-        code,
-        ownerName,
-        phone,
-        email,
-        address,
-        province,
-        district,
-        ward,
+        name, code, ownerName, phone, email, address, province, district, ward,
         latitude: latitude ? parseFloat(latitude) : null,
         longitude: longitude ? parseFloat(longitude) : null,
         territoryId: territoryId || null,
         customerSegmentId: customerSegmentId || null,
         type: type || 'PHARMACY',
-        description,
-        classification,
-        channel,
-        rawRegion,
-        organizationType,
-        pharmacistName,
-        staffName,
-        orderPhone,
-        orderFrequency,
-        linkCode,
-        isChain: isChain || false,
+        description, classification, channel, rawRegion,
+        organizationType, pharmacistName, staffName, orderPhone,
+        orderFrequency, linkCode, isChain: isChain || false,
       },
     });
 
     // Auto-assign to TDV who created it
     if (req.user.role === 'TDV') {
       await prisma.customerAssignment.create({
-        data: {
-          userId: req.user.id,
-          pharmacyId: pharmacy.id,
-          territoryId: territoryId || null,
-          isActive: true
-        }
+        data: { userId: req.user.id, pharmacyId: pharmacy.id, territoryId: territoryId || null, isActive: true }
       });
-      logger.info(`Auto-assigned pharmacy ${pharmacy.id} to TDV ${req.user.id}`);
+      // Invalidate allowed list cache
+      await cache.del(`pharmacy:allowed:${req.user.id}`);
     }
+
+    // Invalidate list caches
+    await cache.delPattern(`pharmacy:list:*`);
+    await cache.delPattern(`pharmacy:summary:*`);
 
     res.json(pharmacy);
   } catch (error) {
@@ -229,67 +283,35 @@ router.post('/', auth, async (req, res) => {
   }
 });
 
-// Cập nhật nhà thuốc
+// ─── UPDATE ──────────────────────────────────────────────────────────────────
+
 router.put('/:id', auth, async (req, res) => {
   try {
     const {
-      name,
-      ownerName,
-      phone,
-      email,
-      address,
-      province,
-      district,
-      ward,
-      latitude,
-      longitude,
-      territoryId,
-      customerSegmentId,
-      type,
-      description,
-      code,
-      classification,
-      channel,
-      rawRegion,
-      organizationType,
-      pharmacistName,
-      staffName,
-      orderPhone,
-      orderFrequency,
-      linkCode,
-      isChain
+      name, ownerName, phone, email, address, province, district, ward,
+      latitude, longitude, territoryId, customerSegmentId,
+      type, description, code, classification, channel, rawRegion,
+      organizationType, pharmacistName, staffName, orderPhone,
+      orderFrequency, linkCode, isChain
     } = req.body;
 
     const pharmacy = await prisma.pharmacy.update({
       where: { id: req.params.id },
       data: {
-        name,
-        code,
-        ownerName,
-        phone,
-        email,
-        address,
-        province,
-        district,
-        ward,
+        name, code, ownerName, phone, email, address, province, district, ward,
         latitude: latitude ? parseFloat(latitude) : null,
         longitude: longitude ? parseFloat(longitude) : null,
         territoryId: territoryId || null,
         customerSegmentId: customerSegmentId || null,
-        type,
-        description,
-        classification,
-        channel,
-        rawRegion,
-        organizationType,
-        pharmacistName,
-        staffName,
-        orderPhone,
-        orderFrequency,
-        linkCode,
-        isChain,
+        type, description, classification, channel, rawRegion,
+        organizationType, pharmacistName, staffName, orderPhone,
+        orderFrequency, linkCode, isChain,
       },
     });
+
+    // Invalidate caches
+    await cache.del(`pharmacy:detail:${req.params.id}`);
+    await cache.delPattern(`pharmacy:list:*`);
 
     res.json(pharmacy);
   } catch (error) {
@@ -298,12 +320,16 @@ router.put('/:id', auth, async (req, res) => {
   }
 });
 
-// Admin: Xóa nhà thuốc
+// ─── DELETE ──────────────────────────────────────────────────────────────────
+
 router.delete('/:id', adminAuth, async (req, res) => {
   try {
-    await prisma.pharmacy.delete({
-      where: { id: req.params.id }
-    });
+    await prisma.pharmacy.delete({ where: { id: req.params.id } });
+
+    await cache.del(`pharmacy:detail:${req.params.id}`);
+    await cache.delPattern(`pharmacy:list:*`);
+    await cache.delPattern(`pharmacy:summary:*`);
+
     res.json({ message: 'Xóa nhà thuốc thành công' });
   } catch (error) {
     console.error('Error deleting pharmacy:', error);

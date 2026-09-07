@@ -219,6 +219,9 @@ model Pharmacy {
   @@index([isActive, segment])
   @@index([territoryId, isActive])
   @@index([status, segment])
+  @@index([name])
+  @@index([phone])
+  @@index([isActive, status])
 }
 
 model CustomerAssignment {
@@ -234,6 +237,10 @@ model CustomerAssignment {
   pharmacy    Pharmacy   @relation(fields: [pharmacyId], references: [id])
   territory   Territory? @relation(fields: [territoryId], references: [id])
   user        User       @relation(fields: [userId], references: [id])
+
+  @@index([userId, isActive])
+  @@index([pharmacyId])
+  @@index([userId, pharmacyId])
 }
 
 model PharmacyRepPharmacy {
