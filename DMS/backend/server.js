@@ -61,8 +61,9 @@ const app = express();
 app.use('/api/analytics', analyticsRoutes);
 
 
-// Trust proxy
-app.set('trust proxy', true);
+// Trust proxy - chỉ trust 1 lớp (Nginx/Cloudflare)
+// Dùng số thay vì true để tránh lỗi express-rate-limit ERR_ERL_PERMISSIVE_TRUST_PROXY
+app.set('trust proxy', 1);
 
 // Body parser
 app.use(express.json());
@@ -85,8 +86,9 @@ app.use(cors({
   credentials: true
 }));
 
-// HTTPS Redirect (Production only)
-if (process.env.NODE_ENV === 'production') {
+// HTTPS Redirect - chỉ bật khi ENFORCE_HTTPS=true
+// Mặc định TẮT vì backend chạy sau Cloudflare/Nginx (chúng đã xử lý HTTPS rồi)
+if (process.env.ENFORCE_HTTPS === 'true') {
   app.use((req, res, next) => {
     if (req.header('x-forwarded-proto') !== 'https') {
       logger.warn(`HTTP request redirected to HTTPS: ${req.url}`);
@@ -104,10 +106,12 @@ app.use(helmet({
 // Rate limiting - Adjusted for production security
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 200, // Limit each IP to 200 requests per windowMs (reduced from 1000)
+  max: 200, // Limit each IP to 200 requests per windowMs
   message: 'Quá nhiều requests từ IP này, vui lòng thử lại sau 15 phút',
   standardHeaders: true,
   legacyHeaders: false,
+  // Tắt validation warning cho trust proxy (đã set app.set('trust proxy', 1) ở trên)
+  validate: { trustProxy: false },
 });
 app.use(limiter);
 

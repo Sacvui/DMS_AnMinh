@@ -1,5 +1,5 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
   binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
 }
 
@@ -8,307 +8,245 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// --- CORE SYSTEM ---
-
 model User {
-  id           String   @id @default(uuid())
-  username     String?  @unique // Optional for now as employeeCode is main identifier
-  employeeCode String?  @unique
-  password     String
-  name         String?
-  email        String?  @unique
-  phone        String?
-  role         String   @default("user") // ADMIN, TDV, QL, KT, PHARMACY, DELIVERY
-  isActive     Boolean  @default(true)
-  routeCode    String?
-  channel      String?
-  
-  managerId    String?
-  manager      User?    @relation("ManagerToStaff", fields: [managerId], references: [id])
-  staff        User[]   @relation("ManagerToStaff")
-  
-  regionId     String?
-  region       Region?  @relation(fields: [regionId], references: [id])
-
-  // Relations
-  customerAssignments CustomerAssignment[]
-  routes              Route[]
-  orders              Order[]
-  visitPlans          VisitPlan[]
-  kpiTargets          KpiTarget[]
-  kpiResults          KpiResult[]
-  incentives          Incentive[]
-  sentMessages        Message[] @relation("SentMessages")
-  receivedMessages    Message[] @relation("ReceivedMessages")
-  approvalRequests    ApprovalRequest[] @relation("Requester")
-  approvalActions     ApprovalAction[]
-  organizedActivities TradeActivity[]
+  id                    String                @id @default(uuid())
+  username              String?               @unique
+  employeeCode          String?               @unique
+  password              String
+  name                  String?
+  email                 String?               @unique
+  phone                 String?
+  role                  String                @default("user")
+  isActive              Boolean               @default(true)
+  routeCode             String?
+  channel               String?
+  managerId             String?
+  regionId              String?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  approvalActions       ApprovalAction[]
+  approvalRequests      ApprovalRequest[]     @relation("Requester")
+  customerAssignments   CustomerAssignment[]
+  incentives            Incentive[]
+  kpiResults            KpiResult[]
+  kpiTargets            KpiTarget[]
+  receivedMessages      Message[]             @relation("ReceivedMessages")
+  sentMessages          Message[]             @relation("SentMessages")
+  orders                Order[]
   pharmacyRepPharmacies PharmacyRepPharmacy[]
+  routes                Route[]
+  organizedActivities   TradeActivity[]
+  manager               User?                 @relation("ManagerToStaff", fields: [managerId], references: [id])
+  staff                 User[]                @relation("ManagerToStaff")
+  region                Region?               @relation(fields: [regionId], references: [id])
+  visitPlans            VisitPlan[]
   managedWarehouses     Warehouse[]
 
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  // Route Management Relations
+  routeTemplates RouteTemplate[] @relation("RouteTemplateRep")
+  dailyRoutes    DailyRoute[]    @relation("DailyRouteRep")
+  routeVisits    Visit[]         @relation("VisitRep")
 }
 
 model Region {
-  id          String   @id @default(uuid())
-  name        String                    // Miền Nam
-  code        String   @unique          // MIEN_NAM
-  description String?
-  
-  // Management
-  managerId   String?                   // Regional Sales Manager
-  managerName String?                   // Cache for display
-  
-  // Metrics
-  targetRevenue    Float?               // Mục tiêu doanh số
-  currentRevenue   Float?   @default(0) // Doanh số hiện tại
-  customerCount    Int?     @default(0)
-  territoryCount   Int?     @default(0)
-  
-  // Relations
-  users         User[]
-  territories   Territory[]
-  businessUnits BusinessUnit[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id             String         @id @default(uuid())
+  name           String
+  code           String         @unique
+  description    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  currentRevenue Float?         @default(0)
+  customerCount  Int?           @default(0)
+  managerId      String?
+  managerName    String?
+  targetRevenue  Float?
+  territoryCount Int?           @default(0)
+  businessUnits  BusinessUnit[]
+  territories    Territory[]
+  users          User[]
 }
 
 model BusinessUnit {
-  id          String   @id @default(uuid())
-  code        String   @unique          // BU_HCM_WEST
-  name        String                    // Đơn vị KD HCM Tây
-  description String?
-  
-  // Management
-  managerId   String?                   // Area Sales Manager
-  managerName String?
-  
-  // Hierarchy
-  regionId    String
-  region      Region   @relation(fields: [regionId], references: [id])
-  territories Territory[]
-  
-  // Metrics
+  id             String      @id @default(uuid())
+  code           String      @unique
+  name           String
+  description    String?
+  regionId       String
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  currentRevenue Float?      @default(0)
+  managerId      String?
+  managerName    String?
   targetRevenue  Float?
-  currentRevenue Float?   @default(0)
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  region         Region      @relation(fields: [regionId], references: [id])
+  territories    Territory[]
 }
 
 model Territory {
-  id          String   @id @default(uuid())
-  name        String                    // Quận 1
-  code        String   @unique          // TER_HCM_Q1
-  description String?
-  
-  // Hierarchy
-  regionId    String
-  region      Region   @relation(fields: [regionId], references: [id])
-  businessUnitId String?
-  businessUnit   BusinessUnit? @relation(fields: [businessUnitId], references: [id])
-  
-  // Management & Assignment
-  assignedRepId  String?               // TDV phụ trách
-  assignedRepName String?              // Cache for display
-  
-  // Geography Coverage
-  districts      String[]              // Danh sách quận/huyện thuộc territory
-  wards          String[]              // Danh sách phường/xã
-  
-  // Visit Planning
-  visitDays      String[]              // ["MON", "WED", "FRI"]
-  
-  // Metrics
-  potentialValue   Float?              // Tiềm năng thị trường
-  targetRevenue    Float?              // Mục tiêu doanh số
-  currentRevenue   Float?  @default(0) // Doanh số hiện tại
-  customerCount    Int?    @default(0) // Số khách hàng
-  activeCustomers  Int?    @default(0) // Số KH hoạt động
-  coverageRate     Float?  @default(0) // Tỷ lệ phủ (%)
-  
-  // Relations
-  pharmacies          Pharmacy[]
-  visitPlans          VisitPlan[]
+  id                  String               @id @default(uuid())
+  name                String
+  code                String               @unique
+  description         String?
+  regionId            String
+  businessUnitId      String?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  activeCustomers     Int?                 @default(0)
+  assignedRepId       String?
+  assignedRepName     String?
+  coverageRate        Float?               @default(0)
+  currentRevenue      Float?               @default(0)
+  customerCount       Int?                 @default(0)
+  districts           String[]
+  potentialValue      Float?
+  targetRevenue       Float?
+  visitDays           String[]
+  wards               String[]
   customerAssignments CustomerAssignment[]
+  pharmacies          Pharmacy[]
+  routeTemplates      RouteTemplate[]
+  businessUnit        BusinessUnit?        @relation(fields: [businessUnitId], references: [id])
+  region              Region               @relation(fields: [regionId], references: [id])
+  visitPlans          VisitPlan[]
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  
   @@index([regionId])
   @@index([assignedRepId])
 }
 
-// --- CUSTOMER MANAGEMENT ---
-
 model CustomerSegment {
-  id        String   @id @default(uuid())
-  name      String
-  code      String   @unique
-  description String?
+  id             String          @id @default(uuid())
+  name           String
+  code           String          @unique
+  description    String?
   minOrderAmount Float?
-  minOrderCount Int?
-  benefits    String[]
-  
-  pharmacies Pharmacy[]
-  
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  minOrderCount  Int?
+  benefits       String[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  pharmacies     Pharmacy[]
+  routeTemplates RouteTemplate[]
 }
 
 model Pharmacy {
-  id        String   @id @default(uuid())
-  
-  // === IDENTIFICATION ===
-  name      String                    // Tên chính thức
-  code      String?  @unique          // Mã KH: KH-HCM-001
-  tradeName String?                   // Tên thương mại/biển hiệu
-  taxCode   String?                   // Mã số thuế
-  
-  // === CLASSIFICATION (CRM Standard) ===
-  type      String?  @default("PHARMACY") // PHARMACY, CLINIC, HOSPITAL, DISTRIBUTOR, OTHER
-  channel   String?  @default("OTC")      // ETC, OTC, HOSPITAL_TENDER, ONLINE
-  segment   String?  @default("C")        // A, B, C, D (theo tiềm năng)
-  tier      String?  @default("STANDARD") // VIP, GOLD, SILVER, BRONZE, STANDARD
-  classification String?              // Phân loại chi tiết
-  organizationType String?            // Cá nhân, Công ty, Chuỗi
-  isChain   Boolean? @default(false)  // Thuộc chuỗi
-  chainId   String?                   // Mã chuỗi nếu có
-  
-  // === CONTACT INFO ===
-  phone     String?
-  phone2    String?                   // Số điện thoại phụ
-  orderPhone String?                  // SĐT đặt hàng
-  email     String?
-  website   String?
-  
-  // === ADDRESS (Full Structure) ===
-  address   String?                   // Địa chỉ đầy đủ
-  addressLine2 String?                // Tòa nhà, tầng
-  ward      String?                   // Phường/Xã
-  district  String?                   // Quận/Huyện
-  province  String?                   // Tỉnh/Thành phố
-  postalCode String?                  // Mã bưu điện
-  country   String?  @default("VN")
-  latitude  Float?
-  longitude Float?
-  
-  // === BUSINESS LICENSE ===
-  licenseNumber    String?            // Số giấy phép KD
-  licenseExpiry    DateTime?          // Ngày hết hạn GP
-  pharmacistName   String?            // Dược sĩ phụ trách
-  pharmacistLicense String?           // Chứng chỉ hành nghề DS
-  staffName        String?            // Nhân viên bán thuốc
-  ownerName        String?            // Chủ sở hữu
-  
-  // === FINANCIAL (CRM Standard) ===
-  creditLimit      Float?   @default(0)    // Hạn mức công nợ
-  paymentTermDays  Int?     @default(30)   // Số ngày thanh toán
-  currentDebt      Float?   @default(0)    // Công nợ hiện tại
-  taxExempt        Boolean? @default(false)
-  bankAccount      String?
-  bankName         String?
-  bankBranch       String?
-  
-  // === SALES ASSIGNMENT ===
-  territoryId      String?
-  territory        Territory? @relation(fields: [territoryId], references: [id])
-  primaryRepId     String?            // TDV phụ trách chính
-  secondaryRepId   String?            // TDV backup
-  
-  // === LIFECYCLE STATUS (CRM Standard) ===
-  status           String?  @default("ACTIVE") // PROSPECT, ACTIVE, INACTIVE, SUSPENDED, CHURNED
-  source           String?            // Nguồn KH: REFERRAL, COLD_CALL, EVENT, ONLINE
-  acquiredDate     DateTime?          // Ngày trở thành KH
-  lastOrderDate    DateTime?
-  lastVisitDate    DateTime?
-  lifetimeValue    Float?   @default(0) // Tổng giá trị lịch sử
-  
-  // === VISIT PLANNING ===
-  visitFrequency   Int?     @default(1)   // Số lần ghé/tuần
-  orderFrequency   String?               // Tần độ đặt hàng
-  preferredDay     String?               // Thứ ưu tiên ghé
-  preferredTime    String?               // Khung giờ
-  
-  // === ADDITIONAL INFO ===
-  description      String?  @db.Text
-  notes            String?  @db.Text
-  tags             String[]              // Tags: "vip", "khó tính"
-  images           String[]
-  isVerified       Boolean  @default(false)
-  isActive         Boolean  @default(true)
-  
-  // === LEGACY FIELDS ===
-  rawRegion        String?
-  linkCode         String?
-  
-  // === SEGMENT RELATION ===
-  customerSegmentId String?
-  customerSegment   CustomerSegment? @relation(fields: [customerSegmentId], references: [id])
-
-  // === RELATIONS ===
-  customerAssignments CustomerAssignment[]
-  routes              Route[]
-  orders              Order[]
-  visitPlans          VisitPlan[]
-  loyaltyPoints       LoyaltyPoint[]
-  loyaltyTransactions LoyaltyTransaction[]
-  loyaltyRedemptions  LoyaltyRedemption[]
-  promotionApplications PromotionApplication[]
-  pharmacyPrices      PharmacyProductPrice[]
+  id                    String                 @id @default(uuid())
+  name                  String
+  code                  String?                @unique
+  address               String?
+  phone                 String?
+  email                 String?
+  ownerName             String?
+  province              String?
+  district              String?
+  ward                  String?
+  type                  String?                @default("PHARMACY")
+  latitude              Float?
+  longitude             Float?
+  description           String?
+  isVerified            Boolean                @default(false)
+  images                String[]
+  territoryId           String?
+  customerSegmentId     String?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  isActive              Boolean                @default(true)
+  tier                  String?                @default("STANDARD")
+  acquiredDate          DateTime?
+  addressLine2          String?
+  bankAccount           String?
+  bankBranch            String?
+  bankName              String?
+  chainId               String?
+  channel               String?                @default("OTC")
+  classification        String?
+  country               String?                @default("VN")
+  createdBy             String?
+  creditLimit           Float?                 @default(0)
+  currentDebt           Float?                 @default(0)
+  isChain               Boolean?               @default(false)
+  lastOrderDate         DateTime?
+  lastVisitDate         DateTime?
+  licenseExpiry         DateTime?
+  licenseNumber         String?
+  lifetimeValue         Float?                 @default(0)
+  linkCode              String?
+  notes                 String?
+  orderFrequency        String?
+  orderPhone            String?
+  organizationType      String?
+  paymentTermDays       Int?                   @default(30)
+  pharmacistLicense     String?
+  pharmacistName        String?
+  phone2                String?
+  postalCode            String?
+  preferredDay          String?
+  preferredTime         String?
+  primaryRepId          String?
+  rawRegion             String?
+  secondaryRepId        String?
+  segment               String?                @default("C")
+  source                String?
+  staffName             String?
+  status                String?                @default("ACTIVE")
+  tags                  String[]
+  taxCode               String?
+  taxExempt             Boolean?               @default(false)
+  tradeName             String?
+  updatedBy             String?
+  visitFrequency        Int?                   @default(1)
+  website               String?
+  customerAssignments   CustomerAssignment[]
+  loyaltyPoints         LoyaltyPoint?
+  loyaltyRedemptions    LoyaltyRedemption[]
+  loyaltyTransactions   LoyaltyTransaction[]
+  orders                Order[]
+  customerSegment       CustomerSegment?       @relation(fields: [customerSegmentId], references: [id])
+  territory             Territory?             @relation(fields: [territoryId], references: [id])
+  pharmacyPrices        PharmacyProductPrice[]
   pharmacyRepPharmacies PharmacyRepPharmacy[]
+  promotionApplications PromotionApplication[]
+  routes                Route[]
+  visitPlans            VisitPlan[]
 
-  // === AUDIT ===
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  createdBy String?
-  updatedBy String?
-  
+  // Route Management Relations
+  inRouteStops RouteStop[] @relation("PharmacyInRouteStops")
+  routeVisits  Visit[]     @relation("VisitPharmacy")
+
   @@index([province, district])
   @@index([territoryId])
   @@index([status])
   @@index([segment])
   @@index([createdAt])
-  @@index([isActive, segment])  // For active customer filtering
-  @@index([territoryId, isActive])  // For territory queries
-  @@index([status, segment])  // For status and segment filtering
+  @@index([isActive, segment])
+  @@index([territoryId, isActive])
+  @@index([status, segment])
 }
 
 model CustomerAssignment {
-  id        String   @id @default(uuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id])
-  pharmacyId String
-  pharmacy  Pharmacy @relation(fields: [pharmacyId], references: [id])
-  
+  id          String     @id @default(uuid())
+  userId      String
+  pharmacyId  String
   territoryId String?
+  assignedBy  String?
+  notes       String?
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  pharmacy    Pharmacy   @relation(fields: [pharmacyId], references: [id])
   territory   Territory? @relation(fields: [territoryId], references: [id])
-  
-  assignedBy String?
-  notes      String?
-  isActive   Boolean @default(true)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  user        User       @relation(fields: [userId], references: [id])
 }
 
-// Support table for many-to-many relation compatibility
 model PharmacyRepPharmacy {
   id         String   @id @default(uuid())
   userId     String
-  user       User     @relation(fields: [userId], references: [id])
   pharmacyId String
-  pharmacy   Pharmacy @relation(fields: [pharmacyId], references: [id])
-  
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+  pharmacy   Pharmacy @relation(fields: [pharmacyId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, pharmacyId])
 }
-
-// --- PRODUCT MANAGEMENT ---
 
 model ProductGroup {
   id          String    @id @default(uuid())
@@ -317,94 +255,67 @@ model ProductGroup {
   description String?
   order       Int       @default(0)
   isActive    Boolean   @default(true)
-  products    Product[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  products    Product[]
 }
 
 model Product {
-  id          String       @id @default(uuid())
-  
-  // Basic Information
-  name        String
-  code        String?      @unique
-  genericName String?      // Tên hoạt chất
-  description String?      @db.Text
-  unit        String?      // Chai, Hộp, Viên, Gói
-  packingSpec String?      // Chai 40 viên, Hộp 3 vỉ x 10 viên
-  
-  // Classification
-  groupId     String?
-  group       ProductGroup? @relation(fields: [groupId], references: [id])
-  categoryId  String?
-  category    Category?     @relation(fields: [categoryId], references: [id])
-  
-  // Manufacturer
-  manufacturer    String?   // NADYPHAR, SANOFI...
-  countryOfOrigin String?   // Việt Nam, Pháp...
-  
-  // Pricing
-  price           Float?    // Giá bán chính
-  costPrice       Float?    // Giá nhập
-  wholesalePrice  Float?    // Giá bán sỉ
-  retailPrice     Float?    // Giá bán lẻ
-  
-  // Identification
-  barcode         String?   @unique
-  sku             String?   @unique
-  
-  conversionRate  Int?      @default(1) // Quy đổi: 1 Thùng = X Lẻ
-  registrationNo  String?   // Số đăng ký VD-xxxxx-xx
-  
-  // Stock Management
-  minStock        Int?      @default(10)
-  maxStock        Int?      @default(1000)
-  reorderPoint    Int?      @default(20)
-  
-  // Attributes
-  isPrescription  Boolean   @default(false) // Thuốc kê đơn (ETC)
-  isControlled    Boolean   @default(false)
-  isRefrigerated  Boolean   @default(false)
-  storageCondition String?
-  
-  // Pharma Details
-  concentration     String?   // Hàm lượng
-  usage             String?   // Đường dùng (Uống, Tiêm...)
-  indications       String?   @db.Text // Chỉ định
-  contraindications String?   @db.Text // Chống chỉ định
-  dosage            String?   @db.Text // Liều dùng
-  sideEffects       String?   @db.Text // Tác dụng phụ
-  shelfLife         String?   // Hạn dùng
-  vat               Float?    // VAT
-  
-  // Promotion
-  promotionNote     String?   // Ghi chú khuyến mãi (VD: Mua 10 tặng 1)
-  
-  // Status
-  isActive        Boolean   @default(true)
-  isCombo         Boolean   @default(false) // NEW: Is this a virtual bundle/combo?
-  order           Int       @default(0)
-  images          String[]
-  imageUrl        String?
-  
-  // Metadata
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  createdBy   String?
-  updatedBy   String?
-
-  // Relations
-  orderItems      OrderItem[]
-  promotionItems  PromotionItem[]
-  inventoryItems  InventoryItem[]
-  productPrices   ProductPrice[]
-  batches         ProductBatch[]
-  pharmacyPrices  PharmacyProductPrice[]
+  id                    String                 @id @default(uuid())
+  name                  String
+  code                  String?                @unique
+  description           String?
+  unit                  String?
+  price                 Float?
+  groupId               String?
+  isActive              Boolean                @default(true)
+  order                 Int                    @default(0)
+  images                String[]
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  barcode               String?                @unique
+  categoryId            String?
+  concentration         String?
+  contraindications     String?
+  conversionRate        Int?                   @default(1)
+  costPrice             Float?
+  countryOfOrigin       String?
+  createdBy             String?
+  dosage                String?
+  genericName           String?
+  imageUrl              String?
+  indications           String?
+  isCombo               Boolean                @default(false)
+  isControlled          Boolean                @default(false)
+  isPrescription        Boolean                @default(false)
+  isRefrigerated        Boolean                @default(false)
+  manufacturer          String?
+  maxStock              Int?                   @default(1000)
+  minStock              Int?                   @default(10)
+  packingSpec           String?
+  registrationNo        String?
+  reorderPoint          Int?                   @default(20)
+  retailPrice           Float?
+  shelfLife             String?
+  sideEffects           String?
+  sku                   String?                @unique
+  storageCondition      String?
+  updatedBy             String?
+  usage                 String?
+  vat                   Float?
+  wholesalePrice        Float?
+  promotionNote         String?
+  inventoryItems        InventoryItem[]
   inventoryTransactions InventoryTransaction[]
-  
-  // Bundle Relations
-  bundleItems     ProductBundleItem[] @relation("BundleParent")
-  partOfBundles   ProductBundleItem[] @relation("BundleChild")
+  orderItems            OrderItem[]
+  pharmacyPrices        PharmacyProductPrice[]
+  category              Category?              @relation(fields: [categoryId], references: [id])
+  group                 ProductGroup?          @relation(fields: [groupId], references: [id])
+  batches               ProductBatch[]
+  partOfBundles         ProductBundleItem[]    @relation("BundleChild")
+  bundleItems           ProductBundleItem[]    @relation("BundleParent")
+  productPrices         ProductPrice[]
+  promotionItems        PromotionItem[]
 
   @@index([name])
   @@index([manufacturer])
@@ -412,177 +323,148 @@ model Product {
 }
 
 model ProductBundleItem {
-  id          String   @id @default(uuid())
-  parentId    String   // The Combo Product ID
-  parent      Product  @relation("BundleParent", fields: [parentId], references: [id])
-  
-  childId     String   // The Component Product ID
-  child       Product  @relation("BundleChild", fields: [childId], references: [id])
-  
-  quantity    Int      @default(1) // How many of Child are in Parent Combo
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
+  id        String   @id @default(uuid())
+  parentId  String
+  childId   String
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  child     Product  @relation("BundleChild", fields: [childId], references: [id])
+  parent    Product  @relation("BundleParent", fields: [parentId], references: [id])
+
   @@unique([parentId, childId])
 }
 
 model ProductPrice {
-  id          String   @id @default(uuid())
-  productId   String
-  product     Product  @relation(fields: [productId], references: [id])
-  price       Float
-  currency    String   @default("VND")
+  id            String    @id @default(uuid())
+  productId     String
+  price         Float
+  currency      String    @default("VND")
   effectiveDate DateTime
-  endDate     DateTime?
-  isActive    Boolean  @default(true)
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  endDate       DateTime?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  product       Product   @relation(fields: [productId], references: [id])
 }
 
 model PharmacyProductPrice {
-  id          String   @id @default(uuid())
-  pharmacyId  String
-  pharmacy    Pharmacy @relation(fields: [pharmacyId], references: [id])
-  productId   String
-  product     Product  @relation(fields: [productId], references: [id])
-  price       Float
-  isActive    Boolean  @default(true)
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String   @id @default(uuid())
+  pharmacyId String
+  productId  String
+  price      Float
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  pharmacy   Pharmacy @relation(fields: [pharmacyId], references: [id])
+  product    Product  @relation(fields: [productId], references: [id])
 }
 
 model Category {
-  id              String    @id @default(uuid())
-  code            String    @unique
-  name            String
-  description     String?
-  parentId        String?
-  
-  order           Int       @default(0)
-  isActive        Boolean   @default(true)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  
-  parent          Category? @relation("CategoryHierarchy", fields: [parentId], references: [id])
-  children        Category[] @relation("CategoryHierarchy")
-  products        Product[]
+  id          String     @id @default(uuid())
+  code        String     @unique
+  name        String
+  description String?
+  parentId    String?
+  order       Int        @default(0)
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  parent      Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryHierarchy")
+  products    Product[]
 }
 
 model ProductBatch {
-  id              String    @id @default(uuid())
-  productId       String
-  batchNumber     String
-  expiryDate      DateTime
+  id                String     @id @default(uuid())
+  productId         String
+  batchNumber       String
+  expiryDate        DateTime
   manufacturingDate DateTime?
-  
-  initialQuantity Int
-  currentQuantity Int
-  costPrice       Float?
-  
-  warehouseId     String?
-  location        String?
-  status          String    @default("ACTIVE")
-  
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  
-  product         Product   @relation(fields: [productId], references: [id])
-  warehouse       Warehouse? @relation(fields: [warehouseId], references: [id])
-  
+  initialQuantity   Int
+  currentQuantity   Int
+  costPrice         Float?
+  warehouseId       String?
+  location          String?
+  status            String     @default("ACTIVE")
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  product           Product    @relation(fields: [productId], references: [id])
+  warehouse         Warehouse? @relation(fields: [warehouseId], references: [id])
+
   @@unique([productId, batchNumber])
 }
 
 model Warehouse {
-  id              String    @id @default(uuid())
-  code            String    @unique
-  name            String
-  type            String?
-  
-  address         String?
-  province        String?
-  district        String?
-  
-  managerId       String?
-  managerName     String?
-  phone           String?
-  
-  isActive        Boolean   @default(true)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  
-  manager         User?     @relation(fields: [managerId], references: [id])
-  inventoryItems  InventoryItem[]
-  batches         ProductBatch[]
+  id                    String                 @id @default(uuid())
+  code                  String                 @unique
+  name                  String
+  type                  String?
+  address               String?
+  province              String?
+  district              String?
+  managerId             String?
+  managerName           String?
+  phone                 String?
+  isActive              Boolean                @default(true)
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  inventoryItems        InventoryItem[]
   inventoryTransactions InventoryTransaction[]
+  batches               ProductBatch[]
+  manager               User?                  @relation(fields: [managerId], references: [id])
 }
 
 model InventoryItem {
   id              String    @id @default(uuid())
   productId       String
   warehouseId     String
-  
-  beginningQty    Int       @default(0)
-  receivedQty     Int       @default(0)
-  issuedQty       Int       @default(0)
-  currentQty      Int       @default(0)
-  
   avgCostPrice    Float?
-  totalValue      Float?
-  location        String?
-  
+  beginningQty    Int       @default(0)
+  currentQty      Int       @default(0)
+  hasExpiringSoon Boolean   @default(false)
   isLowStock      Boolean   @default(false)
   isOverStock     Boolean   @default(false)
-  hasExpiringSoon Boolean   @default(false)
-  
+  issuedQty       Int       @default(0)
   lastCountDate   DateTime?
   lastUpdated     DateTime  @updatedAt
-  
+  location        String?
+  receivedQty     Int       @default(0)
+  totalValue      Float?
   product         Product   @relation(fields: [productId], references: [id])
   warehouse       Warehouse @relation(fields: [warehouseId], references: [id])
-  
+
   @@unique([productId, warehouseId])
 }
 
 model InventoryTransaction {
   id              String    @id @default(uuid())
-  type            String
-  transactionNo   String    @unique
-  
   productId       String
-  batchNumber     String?
-  expiryDate      DateTime?
-  
-  warehouseId     String
-  fromWarehouseId String?
-  toWarehouseId   String?
-  
+  type            String
   quantity        Int
-  orderedQty      Int?
-  deliveredQty    Int?
-  
-  unitPrice       Float?
-  discountedPrice Float?
-  totalAmount     Float?
-  
-  reason          String?
   notes           String?
-  
-  orderId         String?
-  supplierId      String?
-  
-  createdBy       String?
-  approvedBy      String?
-  approvedAt      DateTime?
-  
-  transactionDate DateTime  @default(now())
   createdAt       DateTime  @default(now())
-  
+  approvedAt      DateTime?
+  approvedBy      String?
+  batchNumber     String?
+  createdBy       String?
+  deliveredQty    Int?
+  discountedPrice Float?
+  expiryDate      DateTime?
+  fromWarehouseId String?
+  orderId         String?
+  orderedQty      Int?
+  reason          String?
+  supplierId      String?
+  toWarehouseId   String?
+  totalAmount     Float?
+  transactionDate DateTime  @default(now())
+  transactionNo   String    @unique
+  unitPrice       Float?
+  warehouseId     String
+  order           Order?    @relation(fields: [orderId], references: [id])
   product         Product   @relation(fields: [productId], references: [id])
   warehouse       Warehouse @relation(fields: [warehouseId], references: [id])
-  order           Order?    @relation(fields: [orderId], references: [id])
 
   @@index([warehouseId])
   @@index([productId])
@@ -590,418 +472,327 @@ model InventoryTransaction {
   @@index([type])
 }
 
-// --- SALES & ORDERS ---
-
 model Order {
-  id          String   @id @default(uuid())
-  orderNumber String   @unique
-  
-  userId      String
-  user        User     @relation(fields: [userId], references: [id])
-  
-  pharmacyId  String
-  pharmacy    Pharmacy @relation(fields: [pharmacyId], references: [id])
-  
-  status      String   @default("PENDING") // PENDING, CONFIRMED, PROCESSING, SHIPPING, COMPLETED, CANCELLED
-  totalAmount Float
-  notes       String?
-  
-  items       OrderItem[]
+  id                    String                 @id @default(uuid())
+  orderNumber           String                 @unique
+  userId                String
+  pharmacyId            String
+  status                String                 @default("PENDING")
+  totalAmount           Float
+  notes                 String?
+  deliveryDate          DateTime?
+  paymentStatus         String                 @default("UNPAID")
+  paymentMethod         String?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  discount              Float?                 @default(0)
   inventoryTransactions InventoryTransaction[]
+  pharmacy              Pharmacy               @relation(fields: [pharmacyId], references: [id])
+  user                  User                   @relation(fields: [userId], references: [id])
+  items                 OrderItem[]
   promotionApplications PromotionApplication[]
-  
-  discount    Float?   @default(0) // Chiết khấu tổng đơn
-  
-  deliveryDate DateTime?
-  paymentStatus String @default("UNPAID")
-  paymentMethod String?
-
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
 
   @@index([status])
   @@index([createdAt])
   @@index([userId])
   @@index([pharmacyId])
-  @@index([userId, createdAt])  // For user order history queries
-  @@index([pharmacyId, createdAt])  // For pharmacy order queries
-  @@index([status, createdAt])  // For status filtering with date
+  @@index([userId, createdAt])
+  @@index([pharmacyId, createdAt])
+  @@index([status, createdAt])
 }
 
 model OrderItem {
-  id          String   @id @default(uuid())
-  orderId     String
-  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  
-  productId   String
-  product     Product  @relation(fields: [productId], references: [id])
-  
-  quantity    Int
-  price       Float
-  subtotal    Float
-  discount    Float    @default(0)
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(uuid())
+  orderId   String
+  productId String
+  quantity  Int
+  price     Float
+  subtotal  Float
+  discount  Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id])
 }
 
-// --- VISIT & ROUTE MANAGEMENT ---
-
 model Route {
-  id          String   @id @default(uuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id])
-  pharmacyId  String
-  pharmacy    Pharmacy @relation(fields: [pharmacyId], references: [id])
-  dayOfWeek   Int      // 1=Sun, 2=Mon, ...
-  visitOrder  Int?
-  isActive    Boolean  @default(true)
-  frequency   String?  // F1, F2, F4, F8
-  callObjective String? // e.g., "Introduce new product", "Collect payment", "Check inventory"
-  notes       String?  // Pre-call notes or last visit summary
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(uuid())
+  userId        String
+  pharmacyId    String
+  dayOfWeek     Int
+  visitOrder    Int?
+  isActive      Boolean  @default(true)
+  frequency     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  callObjective String?
+  notes         String?
+  pharmacy      Pharmacy @relation(fields: [pharmacyId], references: [id])
+  user          User     @relation(fields: [userId], references: [id])
 
   @@unique([userId, pharmacyId, dayOfWeek])
 }
 
 model VisitPlan {
-  id          String   @id @default(uuid())
-  
-  userId      String
-  user        User     @relation(fields: [userId], references: [id])
-  
-  pharmacyId  String
-  pharmacy    Pharmacy @relation(fields: [pharmacyId], references: [id])
-  
-  territoryId String?
-  territory   Territory? @relation(fields: [territoryId], references: [id])
-  
-  visitDate   DateTime
-  visitTime   String?
-  dayOfWeek   Int?
-  frequency   String?
-  
-  status      String   @default("PLANNED") // PLANNED, IN_PROGRESS, COMPLETED, CANCELLED, MISSED
-  purpose     String?
-  notes       String?
-  
+  id           String     @id @default(uuid())
+  userId       String
+  pharmacyId   String
+  territoryId  String?
+  visitDate    DateTime
+  visitTime    String?
+  dayOfWeek    Int?
+  frequency    String?
+  status       String     @default("PLANNED")
+  purpose      String?
+  notes        String?
   checkInTime  DateTime?
   checkOutTime DateTime?
   checkInLat   Float?
   checkInLng   Float?
   checkOutLat  Float?
   checkOutLng  Float?
-  
-  images      String[]
-  completedAt DateTime?
+  images       String[]
+  completedAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  pharmacy     Pharmacy   @relation(fields: [pharmacyId], references: [id])
+  territory    Territory? @relation(fields: [territoryId], references: [id])
+  user         User       @relation(fields: [userId], references: [id])
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
-  @@index([userId, visitDate])  // For daily plan queries
-  @@index([status])  // For status filtering
-  @@index([visitDate])  // For date-based queries
-  @@index([pharmacyId])  // For pharmacy visit history
+  @@index([userId, visitDate])
+  @@index([status])
+  @@index([visitDate])
+  @@index([pharmacyId])
 }
 
-// --- PROMOTIONS & LOYALTY ---
-
 model Promotion {
-  id          String   @id @default(uuid())
-  code        String   @unique
-  name        String
-  description String?
-  type        String   // DISCOUNT, BUY_X_GET_Y, FREE_SHIPPING, GIFT
-  
-  discountType String? // PERCENTAGE, FIXED_AMOUNT
-  discountValue Float?
-  
-  minOrderAmount Float?
-  maxDiscountAmount Float?
-  
-  startDate   DateTime
-  endDate     DateTime
-  isActive    Boolean  @default(true)
-  
-  applicableTo String  @default("ALL") // ALL, SEGMENT, TERRITORY, PHARMACY
+  id                 String                 @id @default(uuid())
+  code               String                 @unique
+  name               String
+  description        String?
+  type               String
+  discountType       String?
+  discountValue      Float?
+  minOrderAmount     Float?
+  maxDiscountAmount  Float?
+  startDate          DateTime
+  endDate            DateTime
+  isActive           Boolean                @default(true)
+  applicableTo       String                 @default("ALL")
   customerSegmentIds String[]
-  territoryIds String[]
-  
-  items       PromotionItem[]
-  applications PromotionApplication[]
-
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  territoryIds       String[]
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  applications       PromotionApplication[]
+  items              PromotionItem[]
 }
 
 model PromotionItem {
-  id          String   @id @default(uuid())
-  promotionId String
-  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
-  
-  productId   String
-  product     Product  @relation(fields: [productId], references: [id])
-  
-  quantity    Int      // Quantity required or gifted
-  discountValue Float? // Specific discount for this item
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String    @id @default(uuid())
+  promotionId   String
+  productId     String
+  quantity      Int
+  discountValue Float?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  product       Product   @relation(fields: [productId], references: [id])
+  promotion     Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
 }
 
 model PromotionApplication {
-  id          String   @id @default(uuid())
-  promotionId String
-  promotion   Promotion @relation(fields: [promotionId], references: [id])
-  
-  orderId     String
-  order       Order    @relation(fields: [orderId], references: [id])
-  
-  pharmacyId  String
-  pharmacy    Pharmacy @relation(fields: [pharmacyId], references: [id])
-  
+  id             String    @id @default(uuid())
+  promotionId    String
+  orderId        String
+  pharmacyId     String
   discountAmount Float
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  order          Order     @relation(fields: [orderId], references: [id])
+  pharmacy       Pharmacy  @relation(fields: [pharmacyId], references: [id])
+  promotion      Promotion @relation(fields: [promotionId], references: [id])
 }
 
 model LoyaltyPoint {
-  id          String   @id @default(uuid())
-  pharmacyId  String
-  pharmacy    Pharmacy @relation(fields: [pharmacyId], references: [id])
-  
-  points      Int      @default(0)
-  earnedPoints Int     @default(0)
-  usedPoints   Int     @default(0)
-  expiredPoints Int    @default(0)
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
-  @@unique([pharmacyId])
+  id            String   @id @default(uuid())
+  pharmacyId    String   @unique
+  points        Int      @default(0)
+  earnedPoints  Int      @default(0)
+  usedPoints    Int      @default(0)
+  expiredPoints Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  pharmacy      Pharmacy @relation(fields: [pharmacyId], references: [id])
 }
 
 model LoyaltyTransaction {
   id          String   @id @default(uuid())
   pharmacyId  String
-  pharmacy    Pharmacy @relation(fields: [pharmacyId], references: [id])
-  
-  type        String   // EARN, REDEEM, EXPIRE, ADJUST
+  type        String
   points      Int
-  referenceId String?  // Order ID or other ref
+  referenceId String?
   description String?
-  
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  pharmacy    Pharmacy @relation(fields: [pharmacyId], references: [id])
 }
 
 model LoyaltyReward {
-  id             String   @id @default(uuid())
+  id             String              @id @default(uuid())
   name           String
   description    String?
   pointsRequired Int
-  rewardType     String   // VOUCHER, PRODUCT, DISCOUNT
-  rewardValue    String   // Voucher code, Product ID, or discount %
+  rewardType     String
+  rewardValue    String
   stock          Int?
-  isActive       Boolean  @default(true)
-  
+  isActive       Boolean             @default(true)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
   redemptions    LoyaltyRedemption[]
-  
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
 }
 
 model LoyaltyRedemption {
-  id          String   @id @default(uuid())
-  pharmacyId  String
-  pharmacy    Pharmacy @relation(fields: [pharmacyId], references: [id])
-  
-  rewardId    String
-  reward      LoyaltyReward @relation(fields: [rewardId], references: [id])
-  
-  pointsUsed  Int
-  status      String   @default("PENDING") // PENDING, COMPLETED, CANCELLED
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String        @id @default(uuid())
+  pharmacyId String
+  rewardId   String
+  pointsUsed Int
+  status     String        @default("PENDING")
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  pharmacy   Pharmacy      @relation(fields: [pharmacyId], references: [id])
+  reward     LoyaltyReward @relation(fields: [rewardId], references: [id])
 }
 
-// --- KPI & PERFORMANCE ---
-
 model KpiTarget {
-  id          String   @id @default(uuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id])
-  
-  period      String   // YYYY-MM
-  periodType  String   @default("MONTH") // MONTH, QUARTER, YEAR
-  
-  targetSales Float
-  targetOrders Int
-  targetVisits Int
+  id                 String      @id @default(uuid())
+  userId             String
+  period             String
+  periodType         String      @default("MONTH")
+  targetSales        Float
+  targetOrders       Int
+  targetVisits       Int
   targetNewCustomers Int
-  
-  results     KpiResult[]
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  results            KpiResult[]
+  user               User        @relation(fields: [userId], references: [id])
+
   @@unique([userId, period])
 }
 
 model KpiResult {
-  id          String   @id @default(uuid())
-  targetId    String
-  target      KpiTarget @relation(fields: [targetId], references: [id])
-  
-  userId      String
-  user        User     @relation(fields: [userId], references: [id])
-  
-  period      String
-  
-  actualSales Float    @default(0)
-  actualOrders Int     @default(0)
-  actualVisits Int     @default(0)
-  actualNewCustomers Int @default(0)
-  
-  achievementRate Float @default(0)
-  
-  incentives  Incentive[]
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                 String      @id @default(uuid())
+  targetId           String
+  userId             String
+  period             String
+  actualSales        Float       @default(0)
+  actualOrders       Int         @default(0)
+  actualVisits       Int         @default(0)
+  actualNewCustomers Int         @default(0)
+  achievementRate    Float       @default(0)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  incentives         Incentive[]
+  target             KpiTarget   @relation(fields: [targetId], references: [id])
+  user               User        @relation(fields: [userId], references: [id])
 }
 
 model Incentive {
-  id          String   @id @default(uuid())
+  id          String     @id @default(uuid())
   userId      String
-  user        User     @relation(fields: [userId], references: [id])
-  
   period      String
   kpiResultId String?
-  kpiResult   KpiResult? @relation(fields: [kpiResultId], references: [id])
-  
   amount      Float
-  type        String   // COMMISSION, BONUS, ALLOWANCE
-  status      String   @default("PENDING") // PENDING, PAID
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  type        String
+  status      String     @default("PENDING")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  kpiResult   KpiResult? @relation(fields: [kpiResultId], references: [id])
+  user        User       @relation(fields: [userId], references: [id])
 }
-
-// --- TRADE MARKETING & ACTIVITIES ---
 
 model TradeActivity {
-  id          String   @id @default(uuid())
-  code        String   @unique
-  name        String
-  type        String   // EXHIBITION, SEMINAR, WORKSHOP, SPONSORSHIP
-  description String?
-  location    String?
-  
-  startDate   DateTime
-  endDate     DateTime
-  
-  budget      Float?
-  status      String   @default("PLANNED") // PLANNED, APPROVED, IN_PROGRESS, COMPLETED, CANCELLED
-  
-  organizerId String?
-  organizer   User?    @relation(fields: [organizerId], references: [id])
-  
-  participants String[] // List of user IDs or Pharmacy IDs
-  images      String[]
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(uuid())
+  code         String   @unique
+  name         String
+  type         String
+  description  String?
+  location     String?
+  startDate    DateTime
+  endDate      DateTime
+  budget       Float?
+  status       String   @default("PLANNED")
+  organizerId  String?
+  participants String[]
+  images       String[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  organizer    User?    @relation(fields: [organizerId], references: [id])
 }
 
-
-
-// --- COMMUNICATION & APPROVALS ---
-
 model Message {
-  id          String   @id @default(uuid())
-  senderId    String
-  sender      User     @relation("SentMessages", fields: [senderId], references: [id])
-  
-  receiverId  String
-  receiver    User     @relation("ReceivedMessages", fields: [receiverId], references: [id])
-  
-  subject     String?
-  content     String
-  isRead      Boolean  @default(false)
-  type        String   @default("TEXT") // TEXT, NOTIFICATION, SYSTEM
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String   @id @default(uuid())
+  senderId   String
+  receiverId String
+  subject    String?
+  content    String
+  isRead     Boolean  @default(false)
+  type       String   @default("TEXT")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  sender     User     @relation("SentMessages", fields: [senderId], references: [id])
 }
 
 model ApprovalRequest {
-  id          String   @id @default(uuid())
-  requesterId String
-  requester   User     @relation("Requester", fields: [requesterId], references: [id])
-  
-  type        String   // LEAVE, EXPENSE, PROMOTION, ORDER
-  referenceId String?
-  details     String? // JSON string
-  
-  status      String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  id                String           @id @default(uuid())
+  requesterId       String
+  type              String
+  referenceId       String?
+  details           String?
+  status            String           @default("PENDING")
   currentApproverId String?
-  
-  actions     ApprovalAction[]
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  actions           ApprovalAction[]
+  requester         User             @relation("Requester", fields: [requesterId], references: [id])
 }
 
 model ApprovalAction {
-  id          String   @id @default(uuid())
-  requestId   String
-  request     ApprovalRequest @relation(fields: [requestId], references: [id])
-  
-  approverId  String
-  approver    User     @relation(fields: [approverId], references: [id])
-  
-  action      String   // APPROVE, REJECT, COMMENT
-  comment     String?
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String          @id @default(uuid())
+  requestId  String
+  approverId String
+  action     String
+  comment    String?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  approver   User            @relation(fields: [approverId], references: [id])
+  request    ApprovalRequest @relation(fields: [requestId], references: [id])
 }
 
-// --- ANALYTICS & REPORTING ---
-
 model RevenueStat {
-  id          String   @id @default(uuid())
-  period      String   // YYYY-MM-DD or YYYY-MM
-  periodType  String   // DAY, MONTH, YEAR
-  
-  totalRevenue Float
-  totalOrders  Int
+  id             String   @id @default(uuid())
+  period         String
+  periodType     String
+  totalRevenue   Float
+  totalOrders    Int
   totalCustomers Int
-  
-  regionId    String?
-  territoryId String?
-  userId      String?
-  productId   String?
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  regionId       String?
+  territoryId    String?
+  userId         String?
+  productId      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
 
 model Payment {
-  id          String   @id @default(uuid())
-  orderId     String
-  amount      Float
-  method      String   // CASH, BANK_TRANSFER, MOMO, ZALOPAY
-  status      String   // PENDING, COMPLETED, FAILED
+  id            String   @id @default(uuid())
+  orderId       String
+  amount        Float
+  method        String
+  status        String
   transactionId String?
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model SystemSetting {
@@ -1014,593 +805,285 @@ model SystemSetting {
 model PermissionConfig {
   id          String   @id @default(uuid())
   role        String   @unique
-  permissions Json     // Stores module-action mapping
+  permissions Json
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
-
-// =======================================
-// ROUTE MANAGEMENT (SFA Standard)
-// =======================================
-
-// Template lộ trình mẫu
-model RouteTemplate {
-  id              String   @id @default(uuid())
-  code            String   @unique        // RT-HCM-Q1-MON
-  name            String                  // Lộ trình Q1 Thứ 2
-  description     String?
-  
-  // Assignment
-  territoryId     String?
-  assignedRepId   String?                 // TDV mặc định
-  dayOfWeek       String?                 // MONDAY, TUESDAY...
-  
-  // Route Details
-  stops           RouteStop[]
-  
-  // Metrics
-  estimatedDuration Int?                  // Phút
-  estimatedDistance Float?                // Km
-  estimatedCalls    Int?                  // Số khách
-  
-  isActive        Boolean  @default(true)
-  
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  
-  dailyRoutes     DailyRoute[]
-}
-
-// Điểm dừng trong lộ trình mẫu
-model RouteStop {
-  id              String   @id @default(uuid())
-  routeTemplateId String
-  routeTemplate   RouteTemplate @relation(fields: [routeTemplateId], references: [id], onDelete: Cascade)
-  
-  pharmacyId      String
-  
-  sequence        Int                    // Thứ tự ghé
-  plannedArrival  String?                // "09:00"
-  plannedDuration Int?                   // Phút tại điểm
-  
-  // Navigation
-  distanceFromPrev Float?                // Km từ điểm trước
-  durationFromPrev Int?                  // Phút di chuyển
-  
-  notes           String?
-  
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  
-  @@index([routeTemplateId])
-  @@index([pharmacyId])
-}
-
-// Lộ trình thực tế hàng ngày
-model DailyRoute {
-  id              String   @id @default(uuid())
-  date            DateTime
-  repId           String                 // TDV thực hiện
-  
-  templateId      String?
-  template        RouteTemplate? @relation(fields: [templateId], references: [id])
-  
-  status          String   @default("PLANNED") // PLANNED, IN_PROGRESS, COMPLETED, CANCELLED
-  startTime       DateTime?
-  endTime         DateTime?
-  
-  // Actual performance
-  plannedStops    Int?     @default(0)
-  completedStops  Int?     @default(0)
-  skippedStops    Int?     @default(0)
-  
-  // GPS Tracking
-  startLat        Float?
-  startLng        Float?
-  endLat          Float?
-  endLng          Float?
-  totalDistance   Float?                 // Km thực tế
-  
-  notes           String?
-  
-  visits          Visit[]
-  
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  
-  @@index([date])
-  @@index([repId])
-  @@index([status])
-}
-
-// Chi tiết viếng thăm từng khách
-model Visit {
-  id              String   @id @default(uuid())
-  dailyRouteId    String?
-  dailyRoute      DailyRoute? @relation(fields: [dailyRouteId], references: [id])
-  
-  pharmacyId      String
-  repId           String
-  
-  // Timing
-  plannedArrival  DateTime?
-  actualArrival   DateTime?
-  departureTime   DateTime?
-  duration        Int?                   // Phút thực tế
-  
-  // Location verification (Check-in)
-  checkInLat      Float?
-  checkInLng      Float?
-  checkInPhoto    String?
-  checkInDistance Float?                 // Khoảng cách từ vị trí KH (m)
-  
-  // Check-out
-  checkOutLat     Float?
-  checkOutLng     Float?
-  checkOutPhoto   String?
-  
-  // Outcome
-  status          String   @default("PLANNED") // PLANNED, CHECKED_IN, COMPLETED, SKIPPED, NO_ANSWER
-  outcome         String?                // ORDER_PLACED, DISPLAY_UPDATED, INFO_COLLECTED, NO_ORDER
-  
-  // Results
-  orderPlaced     Boolean  @default(false)
-  orderId         String?
-  orderAmount     Float?   @default(0)
-  
-  // Data collected
-  notes           String?  @db.Text
-  photos          String[]
-  
-  // Shelf/Display Check
-  shelfPhotos     String[]
-  displayScore    Int?                   // Điểm trưng bày 1-10
-  stockStatus     String?                // IN_STOCK, LOW_STOCK, OUT_OF_STOCK
-  
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  
-  @@index([pharmacyId])
-  @@index([repId])
-  @@index([dailyRouteId])
-  @@index([createdAt])
-}
-
-// =======================================
-// REPORT TEMPLATES
-// =======================================
 
 model ReportTemplate {
-  id          String   @id @default(uuid())
-  code        String   @unique          // RPT_SALES_DAILY
-  name        String                    // Báo cáo doanh số ngày
-  category    String                    // SALES, VISIT, INVENTORY, CUSTOMER, PERFORMANCE
-  description String?
-  
-  // Configuration
-  columns     Json?                     // Column definitions
-  filters     Json?                     // Available filters
-  groupBy     String[]                  // Grouping options
-  sortBy      String?                   // Default sort
-  
-  // Access
-  allowedRoles String[]                 // Roles can access
-  
-  isActive    Boolean  @default(true)
-  order       Int      @default(0)
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(uuid())
+  code         String   @unique
+  name         String
+  category     String
+  description  String?
+  columns      Json?
+  filters      Json?
+  groupBy      String[]
+  sortBy       String?
+  allowedRoles String[]
+  isActive     Boolean  @default(true)
+  order        Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
-
-// =======================================
-// EXCEL IMPORT/EXPORT TEMPLATES
-// =======================================
 
 model ExcelTemplate {
   id          String   @id @default(uuid())
-  code        String   @unique          // TPL_CUSTOMER_IMPORT
-  name        String                    // Template Import Khách hàng
-  type        String                    // IMPORT, EXPORT
-  entity      String                    // CUSTOMER, PRODUCT, ORDER, ROUTE
-  
-  // Template Structure
-  columns     Json                      // Column definitions with mapping
-  validations Json?                     // Validation rules
-  sampleData  Json?                     // Sample row data
-  
-  // File
-  fileUrl     String?                   // URL to download template
+  code        String   @unique
+  name        String
+  type        String
+  entity      String
+  columns     Json
+  validations Json?
+  sampleData  Json?
+  fileUrl     String?
   fileName    String?
-  
   description String?
   version     String   @default("1.0")
-  
   isActive    Boolean  @default(true)
-  
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
 
-// =======================================
-// CHANNEL STRUCTURE (Cấu trúc Kênh)
-// =======================================
-
-// Master Channel definition
 model Channel {
-  id          String   @id @default(uuid())
-  code        String   @unique          // GT, MT, CHAIN, HOSPITAL
-  name        String                    // General Trade, Modern Trade, Chain, Hospital
-  description String?
-  
-  // Parent-Child for hierarchy
-  parentId    String?
-  parent      Channel?  @relation("ChannelHierarchy", fields: [parentId], references: [id])
-  children    Channel[] @relation("ChannelHierarchy")
-  
-  level       Int       @default(0)     // 0: Root, 1: Sub-channel
-  
-  // Metrics
-  targetRevenue    Float?
-  currentRevenue   Float?  @default(0)
-  customerCount    Int?    @default(0)
-  
-  isActive    Boolean   @default(true)
-  order       Int       @default(0)
-  
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  
-  // Relations
-  subChannels SubChannel[]
+  id             String       @id @default(uuid())
+  code           String       @unique
+  name           String
+  description    String?
+  parentId       String?
+  level          Int          @default(0)
+  targetRevenue  Float?
+  currentRevenue Float?       @default(0)
+  customerCount  Int?         @default(0)
+  isActive       Boolean      @default(true)
+  order          Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  parent         Channel?     @relation("ChannelHierarchy", fields: [parentId], references: [id])
+  children       Channel[]    @relation("ChannelHierarchy")
+  subChannels    SubChannel[]
 }
 
-// Sub-channel for detailed classification
 model SubChannel {
   id          String   @id @default(uuid())
-  code        String   @unique          // GT_PHARMACY, GT_CLINIC, MT_SUPERMARKET
-  name        String                    // Nhà thuốc GT, Phòng khám, Siêu thị
-  
+  code        String   @unique
+  name        String
   channelId   String
-  channel     Channel   @relation(fields: [channelId], references: [id])
-  
   description String?
-  isActive    Boolean   @default(true)
-  
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-}
-
-// =======================================
-// GEOGRAPHIC HIERARCHY (Cấu trúc Địa lý)
-// VN → Region → Area → Territory
-// =======================================
-
-model Country {
-  id          String   @id @default(uuid())
-  code        String   @unique          // VN
-  name        String                    // Việt Nam
-  
-  regions     GeoRegion[]
-  
+  isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  channel     Channel  @relation(fields: [channelId], references: [id])
+}
+
+model Country {
+  id        String      @id @default(uuid())
+  code      String      @unique
+  name      String
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  regions   GeoRegion[]
 }
 
 model GeoRegion {
-  id          String   @id @default(uuid())
-  code        String   @unique          // NORTH, CENTRAL, SOUTH
-  name        String                    // Miền Bắc, Miền Trung, Miền Nam
-  
-  countryId   String
-  country     Country   @relation(fields: [countryId], references: [id])
-  
-  // Management
-  rsmId       String?                   // Regional Sales Manager ID
-  rsmName     String?
-  
-  // Metrics
-  targetRevenue    Float?
-  currentRevenue   Float?  @default(0)
-  
-  areas       Area[]
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             String   @id @default(uuid())
+  code           String   @unique
+  name           String
+  countryId      String
+  rsmId          String?
+  rsmName        String?
+  targetRevenue  Float?
+  currentRevenue Float?   @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  areas          Area[]
+  country        Country  @relation(fields: [countryId], references: [id])
 }
 
 model Area {
-  id          String   @id @default(uuid())
-  code        String   @unique          // AREA_HCM, AREA_HN
-  name        String                    // Khu vực HCM, Khu vực Hà Nội
-  
-  geoRegionId String
-  geoRegion   GeoRegion @relation(fields: [geoRegionId], references: [id])
-  
-  // Management
-  asmId       String?                   // Area Sales Manager ID
-  asmName     String?
-  
-  // Metrics
-  targetRevenue    Float?
-  currentRevenue   Float?  @default(0)
-  territoryCount   Int?    @default(0)
-  
+  id             String         @id @default(uuid())
+  code           String         @unique
+  name           String
+  geoRegionId    String
+  asmId          String?
+  asmName        String?
+  targetRevenue  Float?
+  currentRevenue Float?         @default(0)
+  territoryCount Int?           @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  geoRegion      GeoRegion      @relation(fields: [geoRegionId], references: [id])
   geoTerritories GeoTerritory[]
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
 }
 
 model GeoTerritory {
-  id          String   @id @default(uuid())
-  code        String   @unique          // TER_Q1, TER_Q7
-  name        String                    // Quận 1, Quận 7
-  
-  areaId      String
-  area        Area      @relation(fields: [areaId], references: [id])
-  
-  // Management
-  tsmId       String?                   // Territory Sales Manager / Supervisor
-  tsmName     String?
-  
-  // Geography
-  districts   String[]
-  wards       String[]
-  
-  // Metrics
-  targetRevenue    Float?
-  currentRevenue   Float?  @default(0)
-  customerCount    Int?    @default(0)
-  activeCustomers  Int?    @default(0)
-  coverageRate     Float?  @default(0)
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String   @id @default(uuid())
+  code            String   @unique
+  name            String
+  areaId          String
+  tsmId           String?
+  tsmName         String?
+  districts       String[]
+  wards           String[]
+  targetRevenue   Float?
+  currentRevenue  Float?   @default(0)
+  customerCount   Int?     @default(0)
+  activeCustomers Int?     @default(0)
+  coverageRate    Float?   @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  area            Area     @relation(fields: [areaId], references: [id])
 }
 
-// =======================================
-// ORGANIZATION HIERARCHY (Cấu trúc Quản lý)
-// BU Head → RSM → ASM → TSM → TDV
-// =======================================
-
 model OrgPosition {
-  id          String   @id @default(uuid())
-  code        String   @unique          // BU_HEAD, RSM, ASM, TSM, TDV
-  name        String                    // BU Head, Regional Sales Manager, Area Sales Manager, Territory Sales Manager, Sales Rep
-  nameVi      String?                   // Trưởng đơn vị KD, Quản lý vùng, Quản lý khu vực, Giám sát, TDV
-  
-  level       Int       @default(0)     // 0: Top, 1, 2, 3, 4: Bottom
-  
-  // Parent position for reporting line
-  reportsToId String?
-  reportsTo   OrgPosition?  @relation("PositionHierarchy", fields: [reportsToId], references: [id])
-  subordinates OrgPosition[] @relation("PositionHierarchy")
-  
-  // Permissions & Scope
-  canApproveOrder   Boolean  @default(false)
-  canApproveCustomer Boolean @default(false)
-  maxApprovalAmount Float?
-  
-  description String?
-  isActive    Boolean   @default(true)
-  
-  employees   Employee[]
-  
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id                 String        @id @default(uuid())
+  code               String        @unique
+  name               String
+  nameVi             String?
+  level              Int           @default(0)
+  reportsToId        String?
+  canApproveOrder    Boolean       @default(false)
+  canApproveCustomer Boolean       @default(false)
+  maxApprovalAmount  Float?
+  description        String?
+  isActive           Boolean       @default(true)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  employees          Employee[]
+  reportsTo          OrgPosition?  @relation("PositionHierarchy", fields: [reportsToId], references: [id])
+  subordinates       OrgPosition[] @relation("PositionHierarchy")
 }
 
 model Employee {
-  id          String   @id @default(uuid())
-  employeeCode String  @unique          // EMP001
-  name        String
-  email       String?
-  phone       String?
-  
-  // Position & Role
-  positionId  String
-  position    OrgPosition @relation(fields: [positionId], references: [id])
-  
-  // Direct Manager
-  managerId   String?
-  manager     Employee?  @relation("ManagerHierarchy", fields: [managerId], references: [id])
-  subordinates Employee[] @relation("ManagerHierarchy")
-  
-  // Geographic Assignment
-  geoRegionId    String?              // RSM: quản lý Region
-  areaId         String?              // ASM: quản lý Area
-  geoTerritoryId String?              // TSM: quản lý Territory
-  
-  // Channel Assignment
-  channelId      String?              // Assigned to specific channel
-  
-  // Linked User Account
-  userId         String?  @unique
-  
-  // Status
-  status      String    @default("ACTIVE") // ACTIVE, INACTIVE, ON_LEAVE
-  joinDate    DateTime?
-  
-  // Targets
+  id              String      @id @default(uuid())
+  employeeCode    String      @unique
+  name            String
+  email           String?
+  phone           String?
+  positionId      String
+  managerId       String?
+  geoRegionId     String?
+  areaId          String?
+  geoTerritoryId  String?
+  channelId       String?
+  userId          String?     @unique
+  status          String      @default("ACTIVE")
+  joinDate        DateTime?
   monthlyTarget   Float?
   quarterlyTarget Float?
   yearlyTarget    Float?
-  
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  manager         Employee?   @relation("ManagerHierarchy", fields: [managerId], references: [id])
+  subordinates    Employee[]  @relation("ManagerHierarchy")
+  position        OrgPosition @relation(fields: [positionId], references: [id])
+
   @@index([positionId])
   @@index([managerId])
 }
 
-// =======================================
-// ORGANIZATION CHART CONFIG
-// =======================================
-
 model OrgChartConfig {
-  id          String   @id @default(uuid())
-  
-  // Company Info
-  companyName String   @default("An Minh Pharmaceutical")
-  companyCode String   @default("AMPH")
-  
-  // Structure Settings
-  geoLevels   Json?    // ["Country", "Region", "Area", "Territory"]
-  channelTypes Json?   // ["GT", "MT", "Chain", "Hospital"]
-  positionLevels Json? // ["BU_HEAD", "RSM", "ASM", "TSM", "TDV"]
-  
-  // Display Settings
-  showMetrics   Boolean @default(true)
-  showTargets   Boolean @default(true)
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             String   @id @default(uuid())
+  companyName    String   @default("An Minh Pharmaceutical")
+  companyCode    String   @default("AMPH")
+  geoLevels      Json?
+  channelTypes   Json?
+  positionLevels Json?
+  showMetrics    Boolean  @default(true)
+  showTargets    Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
 
-// =======================================
-// ROLE HIERARCHY (Salesforce-style)
-// Controls data access and record visibility
-// =======================================
-
 model Role {
-  id          String   @id @default(uuid())
-  code        String   @unique           // CEO, BU_HEAD, RSM, ASM, TSM, TDV
-  name        String                     // Chief Executive Officer, Business Unit Head...
-  nameVi      String?                    // Vietnamese name
-  
-  // Hierarchy
-  parentId    String?
-  parent      Role?    @relation("RoleHierarchy", fields: [parentId], references: [id])
-  children    Role[]   @relation("RoleHierarchy")
-  
-  level       Int      @default(0)       // 0: Top, 1, 2, 3... descending
-  
-  // Access Control (Salesforce-style)
-  accessLevel String   @default("PRIVATE") // ALL, PRIVATE, READ_ONLY, READ_WRITE
-  
-  // Can view records of subordinate roles
-  canViewSubordinates Boolean @default(true)
-  canEditSubordinates Boolean @default(false)
-  canDeleteSubordinates Boolean @default(false)
-  
-  // Data Scope
-  dataScope   String   @default("OWN")   // ALL, REGION, AREA, TERRITORY, OWN
-  
-  description String?
-  isActive    Boolean  @default(true)
-  
-  // Relations
-  users       RoleUser[]
-  permissions RolePermission[]
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
+  id                    String           @id @default(uuid())
+  code                  String           @unique
+  name                  String
+  nameVi                String?
+  parentId              String?
+  level                 Int              @default(0)
+  accessLevel           String           @default("PRIVATE")
+  canViewSubordinates   Boolean          @default(true)
+  canEditSubordinates   Boolean          @default(false)
+  canDeleteSubordinates Boolean          @default(false)
+  dataScope             String           @default("OWN")
+  description           String?
+  isActive              Boolean          @default(true)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  parent                Role?            @relation("RoleHierarchy", fields: [parentId], references: [id])
+  children              Role[]           @relation("RoleHierarchy")
+  permissions           RolePermission[]
+  users                 RoleUser[]
+
   @@index([level])
   @@index([parentId])
 }
 
-// User-Role Assignment
 model RoleUser {
-  id        String   @id @default(uuid())
-  userId    String
-  roleId    String
-  role      Role     @relation(fields: [roleId], references: [id])
-  
-  isPrimary Boolean  @default(true)      // Primary role
-  
+  id         String   @id @default(uuid())
+  userId     String
+  roleId     String
+  isPrimary  Boolean  @default(true)
   assignedAt DateTime @default(now())
   assignedBy String?
-  
-  createdAt DateTime @default(now())
-  
+  createdAt  DateTime @default(now())
+  role       Role     @relation(fields: [roleId], references: [id])
+
   @@unique([userId, roleId])
   @@index([userId])
   @@index([roleId])
 }
 
-// Role Permissions
 model RolePermission {
-  id          String   @id @default(uuid())
-  roleId      String
-  role        Role     @relation(fields: [roleId], references: [id])
-  
-  objectType  String                     // Customer, Order, Product, Report, User...
-  canRead     Boolean  @default(true)
-  canCreate   Boolean  @default(false)
-  canEdit     Boolean  @default(false)
-  canDelete   Boolean  @default(false)
-  canExport   Boolean  @default(false)
-  
-  // Field-level security
-  restrictedFields String[]              // Fields that are hidden/masked
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
+  id               String   @id @default(uuid())
+  roleId           String
+  objectType       String
+  canRead          Boolean  @default(true)
+  canCreate        Boolean  @default(false)
+  canEdit          Boolean  @default(false)
+  canDelete        Boolean  @default(false)
+  canExport        Boolean  @default(false)
+  restrictedFields String[]
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  role             Role     @relation(fields: [roleId], references: [id])
+
   @@unique([roleId, objectType])
   @@index([roleId])
 }
 
-// =======================================
-// TERRITORY MANAGEMENT WITH KPIs
-// =======================================
-
 model TerritoryKPI {
-  id              String   @id @default(uuid())
-  
-  // Territory assignment
-  territoryId     String?                // Link to GeoTerritory
-  areaId          String?                // Link to Area
-  regionId        String?                // Link to GeoRegion
-  
-  // Period
-  year            Int
-  month           Int?                   // Null = yearly, else monthly
-  quarter         Int?                   // 1, 2, 3, 4
-  
-  // Sales Targets
-  salesTarget     Float    @default(0)
-  salesActual     Float    @default(0)
-  salesAchievement Float?               // Calculated: actual/target * 100
-  
-  // Visit Targets
-  visitTarget     Int      @default(0)
-  visitActual     Int      @default(0)
-  visitAchievement Float?
-  
-  // Customer Targets
-  newCustomerTarget   Int   @default(0)
-  newCustomerActual   Int   @default(0)
-  activeCustomerTarget Int  @default(0)
-  activeCustomerActual Int  @default(0)
-  
-  // Coverage
-  coverageTarget  Float    @default(0)   // % outlets visited
-  coverageActual  Float    @default(0)
-  
-  // Strike Rate
-  strikeRateTarget Float   @default(0)   // % visits with order
-  strikeRateActual Float   @default(0)
-  
-  // SKU Distribution
-  skuTarget       Float    @default(0)   // Avg SKUs per outlet
-  skuActual       Float    @default(0)
-  
-  // Drop Size
-  dropSizeTarget  Float    @default(0)   // Avg order value
-  dropSizeActual  Float    @default(0)
-  
-  // Notes
-  notes           String?
-  
-  // Status
-  status          String   @default("ACTIVE") // ACTIVE, CLOSED, REVISED
-  
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  
+  id                   String   @id @default(uuid())
+  territoryId          String?
+  areaId               String?
+  regionId             String?
+  year                 Int
+  month                Int?
+  quarter              Int?
+  salesTarget          Float    @default(0)
+  salesActual          Float    @default(0)
+  salesAchievement     Float?
+  visitTarget          Int      @default(0)
+  visitActual          Int      @default(0)
+  visitAchievement     Float?
+  newCustomerTarget    Int      @default(0)
+  newCustomerActual    Int      @default(0)
+  activeCustomerTarget Int      @default(0)
+  activeCustomerActual Int      @default(0)
+  coverageTarget       Float    @default(0)
+  coverageActual       Float    @default(0)
+  strikeRateTarget     Float    @default(0)
+  strikeRateActual     Float    @default(0)
+  skuTarget            Float    @default(0)
+  skuActual            Float    @default(0)
+  dropSizeTarget       Float    @default(0)
+  dropSizeActual       Float    @default(0)
+  notes                String?
+  status               String   @default("ACTIVE")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
   @@unique([territoryId, year, month])
   @@index([year])
   @@index([territoryId])
@@ -1608,134 +1091,183 @@ model TerritoryKPI {
   @@index([regionId])
 }
 
-// =======================================
-// ASSIGNMENT RULES ENGINE
-// Automatic territory/customer assignment
-// =======================================
-
 model AssignmentRule {
-  id          String   @id @default(uuid())
-  name        String
-  description String?
-  
-  // Rule Type
-  ruleType    String                     // CUSTOMER, TERRITORY, LEAD, ORDER
-  
-  // Priority (lower = higher priority)
-  priority    Int      @default(100)
-  
-  // Conditions (JSON Array)
-  // e.g., [{"field": "district", "operator": "equals", "value": "District 1"}]
-  conditions  Json
-  
-  // Action
-  actionType  String                     // ASSIGN_TO_USER, ASSIGN_TO_TERRITORY, ASSIGN_TO_QUEUE
-  assignToUserId      String?
-  assignToTerritoryId String?
-  assignToRoleId      String?
-  
-  // Notification
-  sendNotification Boolean @default(true)
+  id                   String    @id @default(uuid())
+  name                 String
+  description          String?
+  ruleType             String
+  priority             Int       @default(100)
+  conditions           Json
+  actionType           String
+  assignToUserId       String?
+  assignToTerritoryId  String?
+  assignToRoleId       String?
+  sendNotification     Boolean   @default(true)
   notificationTemplate String?
-  
-  // Status
-  isActive    Boolean  @default(true)
-  
-  // Execution Count
-  executionCount Int   @default(0)
-  lastExecutedAt DateTime?
-  
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
+  isActive             Boolean   @default(true)
+  executionCount       Int       @default(0)
+  lastExecutedAt       DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
   @@index([ruleType])
   @@index([priority])
 }
 
-// Assignment History
 model AssignmentHistory {
-  id              String   @id @default(uuid())
-  
-  // What was assigned
-  objectType      String                 // Customer, Lead, Order
-  objectId        String
-  
-  // Assignment details
-  fromUserId      String?
-  toUserId        String?
-  fromTerritoryId String?
-  toTerritoryId   String?
-  
-  // How was it assigned
-  assignmentMethod String               // MANUAL, AUTO_RULE, ROUND_ROBIN, LOAD_BALANCE
-  ruleId          String?               // If assigned by rule
-  
-  // Who made the change
-  assignedBy      String?
-  
-  // Reason
-  reason          String?
-  
-  createdAt       DateTime @default(now())
-  
+  id               String   @id @default(uuid())
+  objectType       String
+  objectId         String
+  fromUserId       String?
+  toUserId         String?
+  fromTerritoryId  String?
+  toTerritoryId    String?
+  assignmentMethod String
+  ruleId           String?
+  assignedBy       String?
+  reason           String?
+  createdAt        DateTime @default(now())
+
   @@index([objectType, objectId])
   @@index([toUserId])
   @@index([toTerritoryId])
 }
 
-// =======================================
-// REPORTING LINE VALIDATION
-// =======================================
-
 model ReportingLineConfig {
-  id              String   @id @default(uuid())
-  
-  // Which position reports to which
-  positionId      String   @unique
-  reportsToPositionId String?           // Null = top of hierarchy
-  
-  // Validation Rules
-  maxSubordinates Int?                   // Max direct reports
-  requiresApproval Boolean @default(false) // Changes need approval
-  
-  // Skip levels allowed
-  allowSkipLevel  Boolean  @default(false)
-  
-  // Cross-functional reporting
-  allowCrossFunction Boolean @default(false)
-  
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                  String   @id @default(uuid())
+  positionId          String   @unique
+  reportsToPositionId String?
+  maxSubordinates     Int?
+  requiresApproval    Boolean  @default(false)
+  allowSkipLevel      Boolean  @default(false)
+  allowCrossFunction  Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 }
 
-// Reporting Change Requests
 model ReportingChangeRequest {
-  id              String   @id @default(uuid())
-  
-  // Employee being changed
-  employeeId      String
-  
-  // Current and proposed manager
-  currentManagerId String?
+  id                String    @id @default(uuid())
+  employeeId        String
+  currentManagerId  String?
   proposedManagerId String?
-  
-  // Reason for change
-  reason          String
-  effectiveDate   DateTime
-  
-  // Approval workflow
-  status          String   @default("PENDING") // PENDING, APPROVED, REJECTED, CANCELLED
-  requestedBy     String
-  reviewedBy      String?
-  reviewedAt      DateTime?
-  reviewNotes     String?
-  
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  
+  reason            String
+  effectiveDate     DateTime
+  status            String    @default("PENDING")
+  requestedBy       String
+  reviewedBy        String?
+  reviewedAt        DateTime?
+  reviewNotes       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
   @@index([employeeId])
   @@index([status])
 }
 
+// --- ROUTE MANAGEMENT (NEW VERSION) ---
 
+model RouteTemplate {
+  id             String     @id @default(uuid())
+  code           String?    @unique
+  name           String
+  description    String?
+  territoryId    String?
+  territory      Territory? @relation(fields: [territoryId], references: [id])
+  assignedRepId  String?
+  assignedRep    User?      @relation("RouteTemplateRep", fields: [assignedRepId], references: [id])
+  dayOfWeek      String?
+  estimatedCalls Int        @default(0)
+  isActive       Boolean    @default(true)
 
+  stops       RouteStop[]
+  dailyRoutes DailyRoute[]
+
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  CustomerSegment   CustomerSegment? @relation(fields: [customerSegmentId], references: [id])
+  customerSegmentId String?
+}
+
+model RouteStop {
+  id              String        @id @default(uuid())
+  routeTemplateId String
+  routeTemplate   RouteTemplate @relation(fields: [routeTemplateId], references: [id], onDelete: Cascade)
+  pharmacyId      String
+  pharmacy        Pharmacy      @relation("PharmacyInRouteStops", fields: [pharmacyId], references: [id])
+  sequence        Int
+  plannedArrival  String?
+  plannedDuration Int?
+  notes           String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model DailyRoute {
+  id     String   @id @default(uuid())
+  date   DateTime
+  status String   @default("PLANNED")
+
+  repId      String
+  rep        User           @relation("DailyRouteRep", fields: [repId], references: [id])
+  templateId String?
+  template   RouteTemplate? @relation(fields: [templateId], references: [id])
+
+  startTime     DateTime?
+  endTime       DateTime?
+  startLat      Float?
+  startLng      Float?
+  endLat        Float?
+  endLng        Float?
+  totalDistance Float?
+
+  plannedStops   Int     @default(0)
+  completedStops Int     @default(0)
+  skippedStops   Int     @default(0)
+  notes          String?
+
+  visits Visit[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Visit {
+  id           String      @id @default(uuid())
+  dailyRouteId String?
+  dailyRoute   DailyRoute? @relation(fields: [dailyRouteId], references: [id])
+
+  pharmacyId String
+  pharmacy   Pharmacy @relation("VisitPharmacy", fields: [pharmacyId], references: [id])
+  repId      String
+  rep        User     @relation("VisitRep", fields: [repId], references: [id])
+
+  status String @default("PLANNED")
+
+  plannedArrival DateTime?
+  actualArrival  DateTime?
+  departureTime  DateTime?
+  duration       Int?
+
+  checkInLat   Float?
+  checkInLng   Float?
+  checkInPhoto String?
+
+  checkOutLat   Float?
+  checkOutLng   Float?
+  checkOutPhoto String?
+
+  outcome String?
+  notes   String?
+
+  orderPlaced Boolean @default(false)
+  orderId     String?
+  orderAmount Float?
+
+  displayScore Int?
+  stockStatus  Json?
+  photos       String[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

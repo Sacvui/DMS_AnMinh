@@ -46,6 +46,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-anminh_db}?schema=public&connection_limit=20&pool_timeout=20&connect_timeout=10
       JWT_SECRET: ${JWT_SECRET:-change_this_to_a_strong_secret_minimum_32_characters}
       FRONTEND_ORIGIN: https://dms.ammedtech.com
+      # Tắt HTTPS redirect - Cloudflare/Nginx đã xử lý HTTPS rồi
+      ENFORCE_HTTPS: "false"
     ports:
       - "5001:5000"
     depends_on:

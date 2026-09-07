@@ -14,8 +14,9 @@ RUN npm install
 # Copy source code
 COPY . .
 
-# Build React app
-RUN npm run build
+# Đảm bảo dùng .env.production khi build
+# REACT_APP_API_URL=/api → Nginx trong container sẽ proxy /api → backend:5000
+RUN REACT_APP_API_URL=/api npm run build
 
 # ===================================
 # Stage 2: Serve with Nginx
