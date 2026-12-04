@@ -72,12 +72,28 @@ const createCRUDEndpoints = (resource) => ({
 // Pharmacies API
 export const pharmaciesAPI = {
   ...createCRUDEndpoints('pharmacies'),
+  getAll: async (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    const res = await apiCall(`/pharmacies${query ? `?${query}` : ''}`);
+    // API mới trả { data: [], total, page } — extract array để tương thích
+    return Array.isArray(res) ? res : (res.data || []);
+  },
+  getAllPaginated: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return apiCall(`/pharmacies${query ? `?${query}` : ''}`);
+  },
   getSummary: () => apiCall('/pharmacies/summary'),
 };
 
 // Products API
 export const productsAPI = {
-  getAll: (params = {}) => {
+  getAll: async (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    const res = await apiCall(`/products${query ? `?${query}` : ''}`);
+    // API mới trả { data: [], total, page } — extract array để tương thích
+    return Array.isArray(res) ? res : (res.data || []);
+  },
+  getAllPaginated: (params = {}) => {
     const query = new URLSearchParams(params).toString();
     return apiCall(`/products${query ? `?${query}` : ''}`);
   },
@@ -218,9 +234,14 @@ export const inventoryAPI = {
     method: 'PUT',
     body: JSON.stringify(data)
   }),
-  getStock: (params) => {
-    const query = new URLSearchParams(params).toString();
-    return apiCall(`/inventory/stock?${query}`);
+  getStock: async (params) => {
+    const query = new URLSearchParams(params || {}).toString();
+    const res = await apiCall(`/inventory/stock${query ? `?${query}` : ''}`);
+    return Array.isArray(res) ? res : (res.data || []);
+  },
+  getStockPaginated: (params) => {
+    const query = new URLSearchParams(params || {}).toString();
+    return apiCall(`/inventory/stock${query ? `?${query}` : ''}`);
   },
   getBatches: (params) => {
     const query = new URLSearchParams(params).toString();
